@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lagertool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+/* Layout: dunkles Kopfband mit Reitern wie Lagerregal-Etiketten, darunter eine Arbeitsfläche je Ansicht */
+:root {
+  --bg: #f4f3ee; --surface: #ffffff; --sunk: #ebe9e2; --ink: #1d232b; --muted: #5c6470; --line: #d9d6cc;
+  --band: #1f262f; --band-ink: #f1efe8; --band-muted: #a9b0ba;
+  --accent: #b9650a; --accent-soft: #f6e5cf; --accent-ink: #ffffff;
+  --ok: #2e7a4d; --ok-soft: #dcefe3; --warn: #9a6a00; --warn-soft: #f7ebc8; --bad: #b3352b; --bad-soft: #f8dcd8;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "Barlow", "Segoe UI", system-ui, sans-serif;
+  --r: 6px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #13161b; --surface: #1b1f26; --sunk: #232831; --ink: #e9e6de; --muted: #9ba3ad; --line: #2e343e;
+  --band: #0d1014; --band-ink: #f1efe8; --band-muted: #8d95a0;
+  --accent: #f0a043; --accent-soft: #3a2a17; --accent-ink: #1a1206;
+  --ok: #63c08a; --ok-soft: #173023; --warn: #e3b84e; --warn-soft: #352b12; --bad: #f07368; --bad-soft: #3a1c1a;
+  color-scheme: dark; } }
+html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.45; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--band); }
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { background: var(--band); color: var(--band-ink); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; }
+header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-block: 10px; }
+.brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.brand b { font-family: var(--font-display); font-size: 26px; letter-spacing: .06em; text-transform: uppercase; }
+.brand span { color: var(--band-muted); font-size: 13px; }
+.acct { display: flex; align-items: center; gap: 8px; color: var(--band-muted); font-size: 13px; }
+.acct button { background: transparent; color: var(--band-muted); border-color: #3a434f; padding: 3px 10px; font-size: 13px; }
+nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+nav.tabs a { color: var(--band-muted); text-decoration: none; font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: .04em; text-transform: uppercase; padding: 6px 12px; border-radius: var(--r); }
+nav.tabs a:hover { color: var(--band-ink); background: rgba(255,255,255,.07); }
+nav.tabs a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); }
+main { padding-block: 20px 60px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: .02em; text-wrap: balance; margin: 0; }
+h1 { font-size: 30px; } h2 { font-size: 22px; text-transform: uppercase; letter-spacing: .05em; } h3 { font-size: 18px; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; min-width: 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; }
+.kpi .v { font-family: var(--font-display); font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.kpi .l { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.kpi.alert .v { color: var(--bad); }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+input, select, textarea { font: inherit; font-size: 15px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 7px 9px; min-width: 0; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; cursor: pointer; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 7px 14px; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.primary:hover { filter: brightness(1.06); }
+button.danger { color: var(--bad); border-color: var(--bad); }
+button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.tablebox { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; background: var(--sunk); }
+td.n, th.n { text-align: right; }
+tr:last-child td { border-bottom: 0; }
+tbody tr.click { cursor: pointer; }
+tbody tr.click:hover td { background: var(--sunk); }
+td.name { white-space: normal; min-width: 150px; font-weight: 500; }
+.cat { margin-top: 22px; }
+.cat h2 { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.cat h2 small { font-family: var(--font-body); font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 400; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.none { background: var(--sunk); color: var(--muted); }
+.cons { color: var(--bad); } .inflow { color: var(--ok); }
+.banner { border-radius: var(--r); padding: 10px 14px; margin-bottom: 14px; background: var(--accent-soft); border: 1px solid var(--accent); font-size: 14px; }
+.banner.err { background: var(--bad-soft); border-color: var(--bad); }
+.empty { text-align: center; padding: 40px 16px; color: var(--muted); }
+.empty h3 { color: var(--ink); margin-bottom: 6px; }
+.login { max-width: 520px; margin: 40px auto; text-align: center; }
+.login h1 { margin-bottom: 8px; }
+.login p { color: var(--muted); }
+.count-list { display: flex; flex-direction: column; }
+.crow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 14px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.crow:last-child { border-bottom: 0; }
+.crow .meta { font-size: 12px; color: var(--muted); }
+.crow .delta { font-size: 12px; min-height: 1em; }
+.stepper { display: flex; align-items: center; gap: 4px; }
+.stepper span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; width: 64px; text-align: right; }
+.stepper input { width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper button { width: 32px; height: 34px; padding: 0; font-size: 18px; line-height: 1; }
+.crow.changed { background: var(--accent-soft); }
+.crow .catlbl { font-family: var(--font-display); font-size: 16px; text-transform: uppercase; letter-spacing: .05em; }
+.sticky-save { position: sticky; bottom: 0; padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1px solid var(--line); margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+@media (max-width: 640px) {
+  .crow { grid-template-columns: 1fr 1fr; }
+  .crow > .info { grid-column: 1 / -1; }
+  .stepper span { width: auto; }
+}
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: var(--font-body); }
+.bars { display: flex; flex-direction: column; gap: 6px; }
+.bar { display: grid; grid-template-columns: minmax(90px, 200px) minmax(0, 1fr) 110px; gap: 10px; align-items: center; font-size: 14px; }
+.bar .track { background: var(--sunk); border-radius: 3px; height: 14px; overflow: hidden; }
+.bar .fill { background: var(--accent); height: 100%; border-radius: 3px; }
+.bar .val { text-align: right; font-variant-numeric: tabular-nums; }
+.bar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.note { font-size: 13px; color: var(--muted); max-width: 70ch; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--band); color: var(--band-ink); padding: 10px 16px; border-radius: var(--r); font-size: 14px; z-index: 20; box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+.preview-list { max-height: 260px; overflow: auto; font-size: 13px; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; background: var(--sunk); }
+.preview-list div { padding: 2px 0; }
+@media (prefers-reduced-motion: no-preference) { .fill { transition: width .3s ease; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><b>Lagertool</b><span id="sync-state">startet …</span></div>
+    <nav class="tabs" aria-label="Ansichten" id="nav" hidden>
+      <a href="#bestand" data-view="bestand">Bestand</a>
+      <a href="#zaehlung" data-view="zaehlung">Zählung</a>
+      <a href="#verbrauch" data-view="verbrauch">Verbrauch</a>
+      <a href="#artikel" data-view="artikel">Artikel</a>
+      <a href="#daten" data-view="daten">Import / Druck</a>
+    </nav>
+    <div class="acct" id="acct" hidden><span id="acct-name"></span><button type="button" id="logout">Abmelden</button></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="banner"></div>
+
+  <section id="v-login" class="login" hidden>
+    <h1>Lagertool</h1>
+    <p>Die Lagerdaten liegen in deinem OneDrive im Ordner <b id="login-folder"></b>. Melde dich mit deinem Microsoft-Konto an, um sie zu öffnen.</p>
+    <button class="primary" id="login-btn" type="button">Mit Microsoft anmelden</button>
+    <p class="small" id="login-msg"></p>
+  </section>
+
+  <div id="app" hidden>
+  <section id="v-bestand" data-section="bestand">
+    <div class="head">
+      <div><h1>Aktueller Lagerbestand</h1><div class="muted small">Letzter Stand je Artikel aus der jeweils jüngsten Zählung</div></div>
+      <div class="row">
+        <input id="bestand-q" type="search" placeholder="Artikel suchen" aria-label="Artikel suchen">
+        <select id="bestand-cat" aria-label="Kategorie"></select>
+        <label class="row small muted"><input type="checkbox" id="bestand-low"> nur Nachbestellen</label>
+      </div>
+    </div>
+    <div class="kpis" id="bestand-kpis"></div>
+    <div id="bestand-body"></div>
+  </section>
+
+  <section id="v-zaehlung" data-section="zaehlung" hidden>
+    <div class="head">
+      <div><h1>Zählung erfassen</h1><div class="muted small">Wie eine neue Datumsspalte in der Excel: Kästen und lose Flaschen je Artikel eintragen.</div></div>
+      <div class="row">
+        <label class="f">Datum<input type="date" id="z-date"></label>
+        <label class="f">Kategorie<select id="z-cat"></select></label>
+      </div>
+    </div>
+    <div class="panel" style="padding:0" id="z-body"></div>
+    <div class="sticky-save">
+      <div class="small muted" id="z-summary"></div>
+      <div class="row">
+        <button id="z-reset" type="button">Eingaben verwerfen</button>
+        <button id="z-save" class="primary" type="button">Zählung speichern</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-verbrauch" data-section="verbrauch" hidden>
+    <div class="head">
+      <div><h1>Verbrauch</h1><div class="muted small">Verbrauch = Rückgang zwischen zwei Zählungen. Ein Anstieg zählt als Zugang (Lieferung).</div></div>
+      <div class="row">
+        <label class="f">Von<input type="date" id="vb-from"></label>
+        <label class="f">Bis<input type="date" id="vb-to"></label>
+        <label class="f">Zeitraum<select id="vb-preset">
+          <option value="all">Alles</option>
+          <option value="year">Dieses Jahr</option>
+          <option value="lastyear">Letztes Jahr</option>
+          <option value="90">Letzte 90 Tage</option>
+          <option value="custom">Eigener</option>
+        </select></label>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="panel stack">
+        <div class="row" style="justify-content:space-between">
+          <h2>Verbrauch je Artikel</h2>
+          <select id="vb-cat" aria-label="Kategorie für Verbrauch"></select>
+        </div>
+        <div id="vb-bars" class="bars"></div>
+      </div>
+      <div class="panel stack">
+        <div class="row" style="justify-content:space-between">
+          <h2>Verlauf</h2>
+          <select id="vb-item" aria-label="Artikel"></select>
+        </div>
+        <div id="vb-chart"></div>
+        <div id="vb-stats" class="small muted"></div>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3 style="margin-bottom:10px" id="vb-table-title">Zählungen</h3>
+      <div class="tablebox" id="vb-table"></div>
+    </div>
+  </section>
+
+  <section id="v-artikel" data-section="artikel" hidden>
+    <div class="head">
+      <div><h1>Artikel</h1><div class="muted small">Name, Kategorie, Flaschen pro Kasten (Umrechnungsfaktor) und Mindestbestand pflegen.</div></div>
+      <button class="primary" id="a-new" type="button">Neuer Artikel</button>
+    </div>
+    <div class="panel" id="a-form" hidden></div>
+    <div id="a-list" style="margin-top:12px"></div>
+  </section>
+
+  <section id="v-daten" data-section="daten" hidden>
+    <div class="head"><div><h1>Import, Export &amp; Druck</h1></div></div>
+    <div class="stack">
+      <div class="panel stack">
+        <h2>OneDrive</h2>
+        <p class="note">Daten: <b id="od-data"></b>. Nach jedem Speichern legt das Tool zusätzlich eine aktuelle Excel daneben: <b id="od-xlsx"></b>.</p>
+        <div class="small" id="od-status"></div>
+      </div>
+      <div class="panel stack">
+        <h2>Excel importieren</h2>
+        <p class="note">Liest eine Lagerverwaltungs-Excel im bisherigen Aufbau (Blätter Bier, Sekt_Wein, Alk.-Frei, Cocktailzeug, Schnaps mit Datum / Flaschen / Kästen je Artikel sowie „Lager Oben“). Neue Artikel werden angelegt, neue oder geänderte Zählungen übernommen. Bereits vorhandene Daten bleiben erhalten. Vor dem Übernehmen siehst du eine Vorschau.</p>
+        <div class="row">
+          <input type="file" id="imp-file" accept=".xlsx,.xlsm,.xls">
+          <label class="f">Datum für „Lager Oben“<input type="date" id="imp-oben-date"></label>
+        </div>
+        <div id="imp-status" class="small"></div>
+        <div id="imp-preview"></div>
+      </div>
+      <div class="panel stack">
+        <h2>A4-Bestandsliste (PDF)</h2>
+        <p class="note">Erzeugt eine druckfertige A4-Liste mit dem aktuellen Bestand je Kategorie und einer Liste der Artikel unter Mindestbestand. Mit leerer Zählspalte kannst du sie ins Lager mitnehmen und von Hand ausfüllen.</p>
+        <div class="row">
+          <label class="row small"><input type="checkbox" id="pdf-blank" checked> Leere Spalten „Ist Kästen / Ist Fl.“ zum Ausfüllen</label>
+          <label class="row small"><input type="checkbox" id="pdf-oben" checked> „Lager Oben“ einschließen</label>
+          <label class="row small"><input type="checkbox" id="pdf-landscape"> Querformat</label>
+        </div>
+        <div class="row"><button class="primary" id="pdf-btn" type="button">A4-PDF herunterladen</button><span id="pdf-status" class="small muted"></span></div>
+      </div>
+      <div class="panel stack">
+        <h2>Excel herunterladen</h2>
+        <p class="note">Speichert alle Daten im gleichen Aufbau wie deine bisherige Excel (ein Blatt je Kategorie, eine Spalte je Zählung) plus ein Blatt „Aktueller Bestand“. Diese Datei kann auch wieder importiert werden.</p>
+        <div class="row"><button id="xls-btn" type="button">Excel herunterladen</button><span id="xls-status" class="small muted"></span></div>
+      </div>
+    </div>
+  </section>
+  </div>
+</main>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+// ======================= EINSTELLUNGEN =======================
+const CONFIG = {
+  // Anwendungs-ID (Client-ID) aus der App-Registrierung im Azure-Portal:
+  clientId: 'HIER_CLIENT_ID_EINTRAGEN',
+  // Ordner in deinem OneDrive (Unterordner mit / trennen, z. B. 'Cloud4/Lager/Lagertool'):
+  folder: 'Lagertool',
+  dataFile: 'lagerdaten.json',
+  excelFile: 'Lagerverwaltung_aktuell.xlsx'
+};
+// =============================================================
+
+(function () {
+  'use strict';
+  const SCOPES = ['Files.ReadWrite', 'User.Read'];
+  const GRAPH = 'https://graph.microsoft.com/v1.0';
+  const CAT_ORDER = ['Bier', 'Sekt/Wein', 'Alkoholfrei', 'Cocktailzeug', 'Schnaps', 'Lager Oben'];
+  const SHEET_TO_CAT = { 'bier': 'Bier', 'sekt_wein': 'Sekt/Wein', 'sekt/wein': 'Sekt/Wein', 'alk.-frei': 'Alkoholfrei', 'alkoholfrei': 'Alkoholfrei', 'cocktailzeug': 'Cocktailzeug', 'schnaps': 'Schnaps', 'lager oben': 'Lager Oben' };
+  const SKIP_SHEETS = ['aktueller bestand', 'archiv'];
+  const LIBS = {
+    msal: ['https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js', 'https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js'],
+    xlsx: ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'],
+    jspdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'],
+    autotable: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js']
+  };
+
+  const S = { items: [], loaded: false, etag: null, busy: false, view: 'bestand', draft: {}, pendingRender: false, importParsed: null, delConfirm: null, vbCat: null, vbItem: null, pca: null, account: null };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (v) => { if (v === '' || v == null) return NaN; return parseFloat(String(v).replace(',', '.')); };
+  const fmt = (n) => (n == null || isNaN(n)) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const dDE = (s, short) => { if (!s) return '–'; const [y, m, d] = s.split('-'); return d + '.' + m + '.' + (short ? y.slice(2) : y); };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const newId = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const hhmm = () => new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 3500); }
+  function banner(msg, err) { $('banner').innerHTML = msg ? '<div class="banner' + (err ? ' err' : '') + '">' + esc(msg) + '</div>' : ''; }
+  function setState(t) { $('sync-state').textContent = t; }
+
+  function loadScript(urls) {
+    const list = [].concat(urls);
+    return list.reduce((p, url) => p.catch(() => new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = url; s.onload = () => res(); s.onerror = () => { s.remove(); rej(new Error('Bibliothek konnte nicht geladen werden: ' + url)); }; document.head.appendChild(s);
+    })), Promise.reject(new Error('start')));
+  }
+  const loaded = {};
+  function need(name) { if (!loaded[name]) loaded[name] = loadScript(LIBS[name]).catch((e) => { loaded[name] = null; throw e; }); return loaded[name]; }
+
+  function saveLocal(filename, data, type) {
+    const blob = data instanceof Blob ? data : new Blob([data], { type });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  // ======================= Microsoft-Anmeldung & OneDrive =======================
+  const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  async function initAuth() {
+    $('login-folder').textContent = CONFIG.folder;
+    if (!CONFIG.clientId || CONFIG.clientId.indexOf('HIER_') === 0) {
+      showLogin('Die Client-ID fehlt noch. Trage sie oben im Skript bei CONFIG.clientId ein (siehe Einrichtungsanleitung).', true); return;
+    }
+    if (location.protocol === 'file:') { showLogin('Die Anmeldung funktioniert nur, wenn die Seite über ihre Web-Adresse (z. B. GitHub Pages) geöffnet wird, nicht als lokale Datei.', true); return; }
+    try { await need('msal'); } catch (e) { showLogin('Die Microsoft-Anmeldebibliothek konnte nicht geladen werden. Prüfe die Internetverbindung.', true); return; }
+    S.pca = new msal.PublicClientApplication({
+      auth: { clientId: CONFIG.clientId, authority: 'https://login.microsoftonline.com/common', redirectUri: redirectUri() },
+      cache: { cacheLocation: 'localStorage', storeAuthStateInCookie: false }
+    });
+    try {
+      const res = await S.pca.handleRedirectPromise();
+      if (res && res.account) S.account = res.account;
+    } catch (e) { showLogin('Anmeldung fehlgeschlagen: ' + (e.errorMessage || e.message || e), true); return; }
+    if (!S.account) { const all = S.pca.getAllAccounts(); if (all.length) S.account = all[0]; }
+    if (!S.account) { showLogin(''); return; }
+    S.pca.setActiveAccount(S.account);
+    startApp();
+  }
+  function showLogin(msg, err) {
+    $('v-login').hidden = false; $('app').hidden = true; $('nav').hidden = true; $('acct').hidden = true;
+    $('login-msg').textContent = msg || ''; $('login-msg').className = 'small' + (err ? ' cons' : ' muted');
+    $('login-btn').disabled = !S.pca; setState('nicht angemeldet');
+  }
+  $('login-btn').addEventListener('click', () => { if (S.pca) S.pca.loginRedirect({ scopes: SCOPES, prompt: 'select_account' }); });
+  $('logout').addEventListener('click', () => { if (S.pca) S.pca.logoutRedirect({ account: S.account, postLogoutRedirectUri: redirectUri() }); });
+
+  async function token() {
+    try { return (await S.pca.acquireTokenSilent({ scopes: SCOPES, account: S.account })).accessToken; }
+    catch (e) {
+      if (e instanceof msal.InteractionRequiredAuthError || (e && /interaction_required|login_required|consent_required/.test(e.errorCode || ''))) { await S.pca.acquireTokenRedirect({ scopes: SCOPES, account: S.account }); }
+      throw e;
+    }
+  }
+  async function graph(path, opts) {
+    opts = opts || {}; const t = await token();
+    const headers = Object.assign({ Authorization: 'Bearer ' + t }, opts.headers || {});
+    return fetch(path.indexOf('http') === 0 ? path : GRAPH + path, Object.assign({}, opts, { headers, cache: 'no-store' }));
+  }
+  const segs = () => CONFIG.folder.split('/').map((s) => s.trim()).filter(Boolean);
+  const itemPath = (name) => '/me/drive/root:/' + segs().concat([name]).map(encodeURIComponent).join('/');
+  async function ensureFolder() {
+    let parent = [];
+    for (const seg of segs()) {
+      const url = parent.length ? '/me/drive/root:/' + parent.map(encodeURIComponent).join('/') + ':/children' : '/me/drive/root/children';
+      const r = await graph(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: seg, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }) });
+      if (!r.ok && r.status !== 409) throw new Error('Ordner „' + seg + '“ konnte nicht angelegt werden (' + r.status + ')');
+      parent.push(seg);
+    }
+  }
+  async function readRemote() {
+    const r = await graph(itemPath(CONFIG.dataFile));
+    if (r.status === 404) return { data: { version: 1, artikel: [] }, etag: null, missing: true };
+    if (!r.ok) throw new Error('OneDrive antwortet mit Fehler ' + r.status);
+    const meta = await r.json();
+    const dl = meta['@microsoft.graph.downloadUrl'];
+    const c = dl ? await fetch(dl, { cache: 'no-store' }) : await graph(itemPath(CONFIG.dataFile) + ':/content');
+    if (!c.ok) throw new Error('Datendatei konnte nicht gelesen werden (' + c.status + ')');
+    const text = await c.text();
+    let data; try { data = JSON.parse(text.replace(/^﻿/, '')); } catch (e) { throw new Error('Die Datei ' + CONFIG.dataFile + ' ist kein gültiges JSON.'); }
+    if (!Array.isArray(data.artikel)) data.artikel = [];
+    return { data, etag: meta.eTag, missing: false };
+  }
+  async function remoteEtag() { const r = await graph(itemPath(CONFIG.dataFile) + '?$select=eTag'); if (r.status === 404) return null; if (!r.ok) throw new Error(String(r.status)); return (await r.json()).eTag; }
+  function applyData(data, etag) {
+    S.items = (data.artikel || []).map((a) => { if (!a.id) a.id = newId(); return a; });
+    S.etag = etag; S.loaded = true;
+    setState('OneDrive · ' + S.items.length + ' Artikel · ' + hhmm());
+  }
+  async function reload(quiet) {
+    try {
+      if (!quiet) setState('lädt aus OneDrive …');
+      const r = await readRemote(); applyData(r.data, r.etag);
+      if (r.missing) banner('In deinem OneDrive gibt es noch keine Datei „' + CONFIG.folder + '/' + CONFIG.dataFile + '“. Lege die mitgelieferte lagerdaten.json dort ab oder importiere deine Excel unter „Import / Druck“.');
+      else if (!quiet) banner('');
+      renderAll();
+    } catch (e) { setState('Fehler beim Laden'); banner('Daten konnten nicht aus OneDrive geladen werden: ' + (e.message || e), true); S.loaded = true; renderAll(); }
+  }
+  // Jede Änderung: frisch lesen, Änderung anwenden, nur schreiben wenn die Datei inzwischen unverändert ist (eTag)
+  async function commit(mutate) {
+    if (S.busy) throw new Error('Es wird gerade gespeichert. Bitte kurz warten.');
+    S.busy = true; setState('speichert …');
+    try {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const cur = await readRemote();
+        mutate(cur.data);
+        cur.data.version = 1; cur.data.geaendert = new Date().toISOString();
+        if (cur.missing) await ensureFolder();
+        const headers = { 'Content-Type': 'application/json' };
+        let url = itemPath(CONFIG.dataFile) + ':/content';
+        if (cur.etag) headers['If-Match'] = cur.etag; else url += '?@microsoft.graph.conflictBehavior=fail';
+        const r = await graph(url, { method: 'PUT', headers, body: JSON.stringify(cur.data) });
+        if (r.status === 412 || r.status === 409) { await new Promise((res) => setTimeout(res, 400 + Math.random() * 600)); continue; }
+        if (r.status === 423) throw new Error('Die Datendatei ist gerade gesperrt. In ein paar Sekunden erneut versuchen.');
+        if (!r.ok) throw new Error('OneDrive hat das Speichern abgelehnt (' + r.status + ')');
+        const meta = await r.json();
+        applyData(cur.data, meta.eTag); banner('');
+        scheduleExcelMirror();
+        return;
+      }
+      throw new Error('Die Datei wurde gleichzeitig auf einem anderen Gerät geändert. Bitte erneut speichern.');
+    } finally { S.busy = false; if (S.loaded) setState('OneDrive · ' + S.items.length + ' Artikel · ' + hhmm()); }
+  }
+  function startApp() {
+    $('v-login').hidden = true; $('app').hidden = false; $('nav').hidden = false; $('acct').hidden = false;
+    $('acct-name').textContent = S.account.name || S.account.username || '';
+    $('od-data').textContent = 'OneDrive/' + CONFIG.folder + '/' + CONFIG.dataFile;
+    $('od-xlsx').textContent = 'OneDrive/' + CONFIG.folder + '/' + CONFIG.excelFile;
+    route(); reload();
+    // Änderungen anderer Geräte abholen
+    setInterval(checkRemote, 45000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRemote(); });
+  }
+  async function checkRemote() {
+    if (document.hidden || S.busy || !S.loaded) return;
+    try { const e = await remoteEtag(); if (e && e !== S.etag) await reload(true); } catch (e) { /* nächster Versuch */ }
+  }
+
+  // Excel-Spiegel in OneDrive
+  let mirrorTimer = null;
+  function scheduleExcelMirror() { clearTimeout(mirrorTimer); mirrorTimer = setTimeout(mirrorExcel, 2500); }
+  async function mirrorExcel() {
+    try {
+      await need('xlsx');
+      const out = XLSX.write(buildWorkbook(), { type: 'array', bookType: 'xlsx' });
+      const r = await graph(itemPath(CONFIG.excelFile) + ':/content', { method: 'PUT', headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, body: out });
+      if (r.status === 423) { $('od-status').textContent = 'Die Excel ist gerade geöffnet und wurde nicht ersetzt. Sie wird beim nächsten Speichern aktualisiert.'; return; }
+      if (!r.ok) throw new Error(String(r.status));
+      const meta = await r.json();
+      $('od-status').innerHTML = 'Excel in OneDrive aktualisiert um ' + esc(hhmm()) + (meta.webUrl && /^https:\/\//.test(meta.webUrl) ? ' · <a href="' + esc(meta.webUrl) + '" target="_blank" rel="noopener">in OneDrive öffnen</a>' : '');
+    } catch (e) { $('od-status').textContent = 'Excel in OneDrive konnte nicht aktualisiert werden (' + (e.message || e) + ').'; }
+  }
+
+  // ======================= Datenlogik =======================
+  const verlauf = (it) => (it.verlauf || []).slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const faktor = (it) => (num(it.faktor) > 0 ? num(it.faktor) : 1);
+  const total = (it, e) => e ? (num(e.f) || 0) + (num(e.k) || 0) * faktor(it) : NaN;
+  const lastEntry = (it) => { const v = verlauf(it); return v[v.length - 1] || null; };
+  const prevEntry = (it) => { const v = verlauf(it); return v[v.length - 2] || null; };
+  function status(it) {
+    const min = num(it.minKaesten); const e = lastEntry(it);
+    if (!e) return { cls: 'none', txt: 'keine Zählung' };
+    if (!(min > 0)) return { cls: 'none', txt: 'ohne Minimum' };
+    const t = total(it, e), m = min * faktor(it);
+    if (t < m) return { cls: 'bad', txt: 'Nachbestellen' };
+    if (t < m * 1.5) return { cls: 'warn', txt: 'knapp' };
+    return { cls: 'ok', txt: 'ok' };
+  }
+  function flow(it, from, to) {
+    const v = verlauf(it).filter((e) => (!from || e.d >= from) && (!to || e.d <= to));
+    let cons = 0, inflow = 0;
+    for (let i = 1; i < v.length; i++) { const diff = total(it, v[i - 1]) - total(it, v[i]); if (diff > 0) cons += diff; else inflow -= diff; }
+    return { cons, inflow, n: v.length };
+  }
+  function cats() {
+    const set = new Set(S.items.map((i) => i.kategorie || 'Ohne Kategorie'));
+    const list = CAT_ORDER.filter((c) => set.has(c));
+    [...set].filter((c) => !CAT_ORDER.includes(c)).sort().forEach((c) => list.push(c));
+    return list;
+  }
+  const byCat = (c) => S.items.filter((i) => (i.kategorie || 'Ohne Kategorie') === c).sort((a, b) => (num(a.sort) || 0) - (num(b.sort) || 0) || a.name.localeCompare(b.name));
+  const allDates = () => [...new Set(S.items.flatMap((i) => (i.verlauf || []).map((e) => e.d)))].sort();
+  const normName = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  function fillCatSelect(sel, withAll, keep) {
+    const cur = keep !== undefined ? keep : sel.value;
+    sel.innerHTML = (withAll ? '<option value="">Alle Kategorien</option>' : '') + cats().map((c) => '<option>' + esc(c) + '</option>').join('');
+    if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+  }
+  function failed(e) { toast(e && e.message ? e.message : 'Speichern fehlgeschlagen.'); }
+
+  // ======================= Ansicht: Bestand =======================
+  const kpi = (v, l, alert) => '<div class="kpi' + (alert ? ' alert' : '') + '"><div class="v">' + esc(v) + '</div><div class="l">' + esc(l) + '</div></div>';
+  function renderBestand() {
+    fillCatSelect($('bestand-cat'), true);
+    const q = normName($('bestand-q').value), cf = $('bestand-cat').value, low = $('bestand-low').checked;
+    const dates = allDates();
+    const lowItems = S.items.filter((i) => status(i).cls === 'bad');
+    $('bestand-kpis').innerHTML = kpi(S.items.length, 'Artikel') + kpi(lowItems.length, 'unter Mindestbestand', lowItems.length > 0) + kpi(dates.length ? dDE(dates[dates.length - 1]) : '–', 'letzte Zählung') + kpi(dates.length, 'Zähltermine gesamt');
+    if (!S.loaded) { $('bestand-body').innerHTML = '<div class="panel empty"><h3>Bestand wird geladen …</h3>Die Daten kommen aus deinem OneDrive.</div>'; return; }
+    if (!S.items.length) { $('bestand-body').innerHTML = '<div class="panel empty"><h3>Noch keine Artikel</h3>Importiere deine Excel unter <a href="#daten">Import / Druck</a> oder lege Artikel unter <a href="#artikel">Artikel</a> an.</div>'; return; }
+    let html = '';
+    for (const c of cats()) {
+      if (cf && c !== cf) continue;
+      const rows = byCat(c).filter((i) => (!q || normName(i.name).includes(q)) && (!low || status(i).cls === 'bad'));
+      if (!rows.length) continue;
+      html += '<div class="cat"><h2>' + esc(c) + ' <small>' + rows.length + ' Artikel</small></h2><div class="tablebox"><table><thead><tr><th>Artikel</th><th class="n">Kästen</th><th class="n">Fl.</th><th class="n">Gesamt Fl.</th><th class="n">Min. K</th><th>Status</th><th class="n">seit Vorzählung</th><th>Gezählt</th>' + (c === 'Lager Oben' ? '<th>MHD</th>' : '') + '</tr></thead><tbody>';
+      for (const it of rows) {
+        const e = lastEntry(it), p = prevEntry(it), st = status(it);
+        let d = '';
+        if (e && p) { const diff = total(it, p) - total(it, e); d = diff > 0 ? '<span class="cons">−' + fmt(diff) + '</span>' : diff < 0 ? '<span class="inflow">+' + fmt(-diff) + '</span>' : '0'; }
+        html += '<tr class="click" data-item="' + esc(it.id) + '"><td class="name">' + esc(it.name) + '</td><td class="n">' + fmt(e && num(e.k)) + '</td><td class="n">' + fmt(e && num(e.f)) + '</td><td class="n"><b>' + fmt(total(it, e)) + '</b></td><td class="n">' + fmt(num(it.minKaesten) || null) + '</td><td><span class="pill ' + st.cls + '">' + st.txt + '</span></td><td class="n">' + (d || '–') + '</td><td class="muted">' + (e ? dDE(e.d, true) : '–') + '</td>' + (c === 'Lager Oben' ? '<td class="muted">' + esc(it.mhd || '') + '</td>' : '') + '</tr>';
+      }
+      html += '</tbody></table></div></div>';
+    }
+    $('bestand-body').innerHTML = html || '<div class="panel empty">Keine Artikel passen zum Filter.</div>';
+  }
+
+  // ======================= Ansicht: Zählung =======================
+  function zItems() { const c = $('z-cat').value; return c ? byCat(c) : cats().flatMap(byCat); }
+  function zBase(it, date) { const v = verlauf(it); const same = v.find((e) => e.d === date); if (same) return { e: same, same: true }; const before = v.filter((e) => e.d < date); return { e: before[before.length - 1] || v[v.length - 1] || null, same: false }; }
+  const stepper = (key, label, val) => '<div class="stepper"><span>' + label + '</span><button type="button" data-step="-1" data-key="' + key + '" aria-label="' + label + ' minus">−</button><input inputmode="decimal" data-key="' + key + '" value="' + esc(fmt(num(val) || 0).replace(/\./g, '')) + '" aria-label="' + label + '"><button type="button" data-step="1" data-key="' + key + '" aria-label="' + label + ' plus">+</button></div>';
+  function renderZaehlung() {
+    fillCatSelect($('z-cat'), true);
+    if (!$('z-date').value) $('z-date').value = today();
+    const date = $('z-date').value;
+    if (!S.loaded) { $('z-body').innerHTML = '<div class="empty">Daten werden geladen …</div>'; return; }
+    const list = zItems();
+    if (!list.length) { $('z-body').innerHTML = '<div class="empty"><h3>Keine Artikel</h3>Lege zuerst Artikel an oder importiere deine Excel.</div>'; updZSummary(); return; }
+    let html = '<div class="count-list">', lastCat = null; const showCat = !$('z-cat').value;
+    for (const it of list) {
+      if (showCat && it.kategorie !== lastCat) { lastCat = it.kategorie; html += '<div class="crow" style="background:var(--sunk)"><div class="catlbl">' + esc(lastCat) + '</div></div>'; }
+      const b = zBase(it, date), dr = S.draft[it.id];
+      const k = dr ? dr.k : (b.e ? b.e.k : 0), f = dr ? dr.f : (b.e ? b.e.f : 0);
+      const meta = b.e ? (b.same ? 'Zählung vom ' + dDE(b.e.d) + ' wird bearbeitet' : 'zuletzt ' + fmt(b.e.k) + ' K / ' + fmt(b.e.f) + ' Fl. am ' + dDE(b.e.d)) : 'noch nie gezählt';
+      html += '<div class="crow' + (dr ? ' changed' : '') + '" data-id="' + esc(it.id) + '"><div class="info"><div><b>' + esc(it.name) + '</b> <span class="muted small">· ' + fmt(faktor(it)) + ' Fl./Kasten</span></div><div class="meta">' + esc(meta) + '</div><div class="delta" data-delta></div></div>' + stepper('k', 'Kästen', k) + stepper('f', 'Flaschen', f) + '</div>';
+    }
+    $('z-body').innerHTML = html + '</div>';
+    $('z-body').querySelectorAll('.crow[data-id]').forEach(updDelta);
+    updZSummary();
+  }
+  function rowVals(row) { const g = (k) => { const v = num(row.querySelector('input[data-key="' + k + '"]').value); return isNaN(v) ? 0 : v; }; return { k: g('k'), f: g('f') }; }
+  function updDelta(row) {
+    const it = S.items.find((i) => i.id === row.dataset.id); if (!it) return;
+    const date = $('z-date').value, v = verlauf(it).filter((e) => e.d < date), prev = v[v.length - 1];
+    const el = row.querySelector('[data-delta]');
+    if (!prev) { el.textContent = ''; return; }
+    const diff = total(it, prev) - total(it, rowVals(row));
+    el.className = 'delta ' + (diff > 0 ? 'cons' : diff < 0 ? 'inflow' : 'muted');
+    el.textContent = diff > 0 ? 'Verbrauch seit ' + dDE(prev.d, true) + ': ' + fmt(diff) + ' Fl.' : diff < 0 ? 'Zugang seit ' + dDE(prev.d, true) + ': ' + fmt(-diff) + ' Fl.' : 'unverändert seit ' + dDE(prev.d, true);
+  }
+  function updZSummary() {
+    const n = Object.keys(S.draft).length, list = zItems().length;
+    $('z-summary').textContent = 'Speichert ' + list + ' Artikel für den ' + dDE($('z-date').value) + (n ? ' · ' + n + ' geändert' : '');
+    $('z-save').disabled = !list || !S.loaded;
+  }
+  function onZInput(row) { S.draft[row.dataset.id] = rowVals(row); row.classList.add('changed'); updDelta(row); updZSummary(); }
+  $('z-body').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-step]'); if (!btn) return;
+    const row = btn.closest('.crow'), inp = row.querySelector('input[data-key="' + btn.dataset.key + '"]');
+    inp.value = fmt(Math.max(0, (num(inp.value) || 0) + Number(btn.dataset.step))).replace(/\./g, '');
+    onZInput(row);
+  });
+  $('z-body').addEventListener('input', (ev) => { const row = ev.target.closest('.crow'); if (row) onZInput(row); });
+  $('z-body').addEventListener('focusout', () => { setTimeout(() => { if (S.pendingRender && !$('z-body').contains(document.activeElement)) { S.pendingRender = false; renderZaehlung(); } }, 0); });
+  $('z-date').addEventListener('change', () => { S.draft = {}; renderZaehlung(); });
+  $('z-cat').addEventListener('change', renderZaehlung);
+  $('z-reset').addEventListener('click', () => { S.draft = {}; renderZaehlung(); });
+  $('z-save').addEventListener('click', async () => {
+    const date = $('z-date').value; if (!date) { toast('Bitte ein Datum wählen.'); return; }
+    const entries = [...$('z-body').querySelectorAll('.crow[data-id]')].map((row) => Object.assign({ id: row.dataset.id }, rowVals(row)));
+    $('z-save').disabled = true; $('z-summary').textContent = 'Speichere in OneDrive …';
+    try {
+      await commit((data) => {
+        for (const e of entries) {
+          const it = data.artikel.find((a) => a.id === e.id); if (!it) continue;
+          it.verlauf = (it.verlauf || []).filter((x) => x.d !== date); it.verlauf.push({ d: date, f: e.f, k: e.k });
+          it.verlauf.sort((a, b) => a.d < b.d ? -1 : 1);
+        }
+      });
+      S.draft = {}; toast('Zählung vom ' + dDE(date) + ' gespeichert (' + entries.length + ' Artikel).'); renderZaehlung();
+    } catch (e) { failed(e); updZSummary(); }
+  });
+
+  // ======================= Ansicht: Verbrauch =======================
+  function applyPreset() {
+    const p = $('vb-preset').value, y = new Date().getFullYear(), d = allDates();
+    if (p === 'all') { $('vb-from').value = d[0] || ''; $('vb-to').value = d[d.length - 1] || today(); }
+    else if (p === 'year') { $('vb-from').value = y + '-01-01'; $('vb-to').value = today(); }
+    else if (p === 'lastyear') { $('vb-from').value = (y - 1) + '-01-01'; $('vb-to').value = (y - 1) + '-12-31'; }
+    else if (p === '90') { $('vb-from').value = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10); $('vb-to').value = today(); }
+  }
+  function renderVerbrauch() {
+    if ((!$('vb-from').value && !$('vb-to').value) || $('vb-preset').value === 'all') applyPreset();
+    fillCatSelect($('vb-cat'), false, S.vbCat || undefined);
+    const from = $('vb-from').value, to = $('vb-to').value, c = $('vb-cat').value || cats()[0];
+    const curItem = S.vbItem || $('vb-item').value; S.vbCat = null; S.vbItem = null;
+    $('vb-item').innerHTML = cats().map((cc) => '<optgroup label="' + esc(cc) + '">' + byCat(cc).map((i) => '<option value="' + esc(i.id) + '">' + esc(i.name) + '</option>').join('') + '</optgroup>').join('');
+    if (curItem && S.items.some((i) => i.id === curItem)) $('vb-item').value = curItem;
+    if (!S.items.length) { $('vb-bars').innerHTML = '<div class="muted">Noch keine Daten.</div>'; $('vb-chart').innerHTML = ''; $('vb-table').innerHTML = ''; $('vb-stats').textContent = ''; return; }
+    const rows = byCat(c).map((it) => Object.assign({ it }, flow(it, from, to))).sort((a, b) => b.cons - a.cons);
+    const max = Math.max(1, ...rows.map((x) => x.cons));
+    $('vb-bars').innerHTML = rows.map((x) => {
+      const fk = faktor(x.it), kk = fk > 1 ? ' ≈ ' + fmt(Math.round(x.cons / fk * 10) / 10) + ' K' : '';
+      return '<div class="bar" title="Zugang im Zeitraum: ' + fmt(x.inflow) + ' Fl."><div class="nm">' + esc(x.it.name) + '</div><div class="track"><div class="fill" style="width:' + (x.cons / max * 100).toFixed(1) + '%"></div></div><div class="val">' + fmt(x.cons) + ' Fl.<span class="muted small">' + kk + '</span></div></div>';
+    }).join('') + '<div class="small muted" style="margin-top:6px">Summe ' + esc(c) + ': ' + fmt(rows.reduce((s, x) => s + x.cons, 0)) + ' Fl. verbraucht, ' + fmt(rows.reduce((s, x) => s + x.inflow, 0)) + ' Fl. Zugang</div>';
+    const it = S.items.find((i) => i.id === $('vb-item').value) || S.items[0];
+    if (!it) return;
+    $('vb-item').value = it.id;
+    const v = verlauf(it).filter((e) => (!from || e.d >= from) && (!to || e.d <= to));
+    $('vb-chart').innerHTML = chartSVG(it, v);
+    const fl = flow(it, from, to);
+    const days = v.length > 1 ? (new Date(v[v.length - 1].d) - new Date(v[0].d)) / 864e5 : 0;
+    const perWeek = days > 0 ? fl.cons / days * 7 : 0;
+    const t = total(it, lastEntry(it)), reach = perWeek > 0 ? Math.floor(t / perWeek) : null;
+    $('vb-stats').innerHTML = 'Verbrauch im Zeitraum: <b>' + fmt(fl.cons) + ' Fl.</b> · Zugang: ' + fmt(fl.inflow) + ' Fl. · Ø ' + fmt(Math.round(perWeek * 10) / 10) + ' Fl./Woche' + (reach != null ? ' · aktueller Bestand reicht ca. <b>' + reach + ' Wochen</b>' : '');
+    $('vb-table-title').textContent = 'Zählungen: ' + it.name;
+    const all = verlauf(it);
+    let html = '<table><thead><tr><th>Datum</th><th class="n">Kästen</th><th class="n">Fl.</th><th class="n">Gesamt Fl.</th><th class="n">Veränderung</th><th></th></tr></thead><tbody>';
+    for (let i = all.length - 1; i >= 0; i--) {
+      const x = all[i], p = all[i - 1];
+      let d = '–'; if (p) { const diff = total(it, p) - total(it, x); d = diff > 0 ? '<span class="cons">Verbrauch ' + fmt(diff) + '</span>' : diff < 0 ? '<span class="inflow">Zugang ' + fmt(-diff) + '</span>' : '0'; }
+      const conf = S.delConfirm === it.id + '|' + x.d;
+      html += '<tr><td>' + dDE(x.d) + '</td><td class="n">' + fmt(num(x.k)) + '</td><td class="n">' + fmt(num(x.f)) + '</td><td class="n"><b>' + fmt(total(it, x)) + '</b></td><td class="n">' + d + '</td><td class="n"><button class="' + (conf ? 'danger' : 'ghost') + '" data-del-entry="' + esc(x.d) + '">' + (conf ? 'Wirklich löschen?' : 'Löschen') + '</button></td></tr>';
+    }
+    $('vb-table').innerHTML = all.length ? html + '</tbody></table>' : '<div class="empty">Für diesen Artikel gibt es noch keine Zählung.</div>';
+  }
+  function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+  function chartSVG(it, v) {
+    if (v.length < 2) return '<div class="muted small" style="padding:30px 0;text-align:center">Für eine Kurve braucht es mindestens zwei Zählungen im Zeitraum.</div>';
+    const W = 640, H = 230, L = 44, R = 14, T = 12, B = 28;
+    const xs = v.map((e) => new Date(e.d).getTime()), ys = v.map((e) => total(it, e));
+    const minLine = (num(it.minKaesten) || 0) * faktor(it);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), yMaxRaw = Math.max(...ys, minLine, 1);
+    const step = niceStep(yMaxRaw / 4), yMax = Math.ceil(yMaxRaw / step) * step;
+    const X = (t) => L + (x1 === x0 ? 0 : (t - x0) / (x1 - x0)) * (W - L - R), Y = (y) => T + (1 - y / yMax) * (H - T - B);
+    let s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Bestandsverlauf ' + esc(it.name) + '">';
+    for (let y = 0; y <= yMax + 1e-9; y += step) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(y) + '" y2="' + Y(y) + '" stroke="var(--line)" stroke-width="1"/><text x="' + (L - 6) + '" y="' + (Y(y) + 4) + '" text-anchor="end">' + fmt(y) + '</text>';
+    const pts = xs.map((t, i) => X(t).toFixed(1) + ',' + Y(ys[i]).toFixed(1));
+    s += '<polygon points="' + X(xs[0]).toFixed(1) + ',' + Y(0) + ' ' + pts.join(' ') + ' ' + X(xs[xs.length - 1]).toFixed(1) + ',' + Y(0) + '" fill="var(--accent)" fill-opacity=".12"/>';
+    s += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"/>';
+    if (minLine > 0) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(minLine) + '" y2="' + Y(minLine) + '" stroke="var(--bad)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="' + (W - R) + '" y="' + (Y(minLine) - 5) + '" text-anchor="end" style="fill:var(--bad)">Minimum ' + fmt(minLine) + '</text>';
+    xs.forEach((t, i) => { const last = i === xs.length - 1; s += '<circle cx="' + X(t) + '" cy="' + Y(ys[i]) + '" r="' + (last ? 4.5 : 2.6) + '" fill="' + (last ? 'var(--accent)' : 'var(--surface)') + '" stroke="var(--accent)" stroke-width="1.6"><title>' + dDE(v[i].d) + ': ' + fmt(ys[i]) + ' Fl.</title></circle>'; });
+    const nL = Math.min(5, xs.length);
+    for (let j = 0; j < nL; j++) { const i = Math.round(j * (xs.length - 1) / (nL - 1)); s += '<text x="' + X(xs[i]) + '" y="' + (H - 8) + '" text-anchor="' + (j === 0 ? 'start' : j === nL - 1 ? 'end' : 'middle') + '">' + dDE(v[i].d, true) + '</text>'; }
+    return s + '</svg>';
+  }
+  $('vb-preset').addEventListener('change', () => { applyPreset(); renderVerbrauch(); });
+  ['vb-from', 'vb-to'].forEach((id) => $(id).addEventListener('change', () => { $('vb-preset').value = 'custom'; renderVerbrauch(); }));
+  $('vb-cat').addEventListener('change', renderVerbrauch);
+  $('vb-item').addEventListener('change', () => { S.delConfirm = null; renderVerbrauch(); });
+  $('vb-table').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-del-entry]'); if (!b) return;
+    const id = $('vb-item').value, d = b.dataset.delEntry, key = id + '|' + d;
+    if (S.delConfirm !== key) { S.delConfirm = key; renderVerbrauch(); return; }
+    S.delConfirm = null;
+    try { await commit((data) => { const it = data.artikel.find((a) => a.id === id); if (it) it.verlauf = (it.verlauf || []).filter((e) => e.d !== d); }); toast('Zählung vom ' + dDE(d) + ' gelöscht.'); renderAll(); } catch (e) { failed(e); }
+  });
+
+  // ======================= Ansicht: Artikel =======================
+  function renderArtikel() {
+    if (!S.loaded) { $('a-list').innerHTML = '<div class="panel empty">Daten werden geladen …</div>'; return; }
+    let html = '';
+    for (const c of cats()) {
+      html += '<div class="cat"><h2>' + esc(c) + '</h2><div class="tablebox"><table><thead><tr><th>Artikel</th><th class="n">Fl./Kasten</th><th class="n">Min. Kästen</th><th class="n">Zählungen</th><th>Notiz / MHD</th><th></th></tr></thead><tbody>';
+      for (const it of byCat(c)) html += '<tr><td class="name">' + esc(it.name) + '</td><td class="n">' + fmt(faktor(it)) + '</td><td class="n">' + fmt(num(it.minKaesten) || 0) + '</td><td class="n">' + (it.verlauf || []).length + '</td><td class="muted" style="white-space:normal">' + esc([it.mhd ? 'MHD ' + it.mhd : '', it.notiz || ''].filter(Boolean).join(' · ')) + '</td><td class="n"><button class="ghost" data-edit="' + esc(it.id) + '">Bearbeiten</button></td></tr>';
+      html += '</tbody></table></div></div>';
+    }
+    $('a-list').innerHTML = html || '<div class="panel empty"><h3>Noch keine Artikel</h3>Lege mit „Neuer Artikel“ den ersten an oder importiere deine Excel.</div>';
+  }
+  function openForm(id) {
+    S.delConfirm = null;
+    const it = id ? S.items.find((i) => i.id === id) : { name: '', kategorie: $('bestand-cat').value || cats()[0] || 'Bier', faktor: 20, minKaesten: 0, mhd: '', notiz: '' };
+    const f = $('a-form'); f.hidden = false;
+    f.innerHTML = '<h3 style="margin-bottom:12px">' + (id ? 'Artikel bearbeiten' : 'Neuer Artikel') + '</h3><form id="a-f" class="stack"><div class="form">' +
+      '<label class="f">Name<input id="af-name" required value="' + esc(it.name) + '"></label>' +
+      '<label class="f">Kategorie<input id="af-cat" list="af-cats" required value="' + esc(it.kategorie) + '"><datalist id="af-cats">' + [...new Set([...CAT_ORDER, ...cats()])].map((c) => '<option value="' + esc(c) + '">').join('') + '</datalist></label>' +
+      '<label class="f">Flaschen pro Kasten<input id="af-faktor" inputmode="decimal" value="' + esc(fmt(faktor(it))) + '"></label>' +
+      '<label class="f">Mindestbestand (Kästen)<input id="af-min" inputmode="decimal" value="' + esc(fmt(num(it.minKaesten) || 0)) + '"></label>' +
+      '<label class="f">MHD<input id="af-mhd" value="' + esc(it.mhd || '') + '" placeholder="z. B. 05/26"></label>' +
+      '<label class="f">Notiz<input id="af-notiz" value="' + esc(it.notiz || '') + '"></label>' +
+      '</div><div class="row"><button class="primary" type="submit">Speichern</button><button type="button" id="af-cancel">Abbrechen</button>' + (id ? '<button type="button" class="danger" id="af-del" style="margin-left:auto">Artikel löschen</button>' : '') + '</div></form>';
+    $('af-name').focus();
+    $('af-cancel').onclick = () => { f.hidden = true; };
+    if (id) $('af-del').onclick = async () => {
+      if (S.delConfirm !== id) { S.delConfirm = id; $('af-del').textContent = 'Wirklich löschen? Alle Zählungen gehen verloren'; return; }
+      try { await commit((data) => { data.artikel = data.artikel.filter((a) => a.id !== id); }); f.hidden = true; toast('„' + it.name + '“ gelöscht.'); renderAll(); } catch (e) { failed(e); }
+    };
+    $('a-f').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const fields = { name: $('af-name').value.trim(), kategorie: $('af-cat').value.trim() || 'Ohne Kategorie', faktor: num($('af-faktor').value) > 0 ? num($('af-faktor').value) : 1, minKaesten: num($('af-min').value) || 0, mhd: $('af-mhd').value.trim(), notiz: $('af-notiz').value.trim() };
+      if (!fields.name) return;
+      try {
+        await commit((data) => {
+          if (id) { const a = data.artikel.find((x) => x.id === id); if (a) Object.assign(a, fields); }
+          else data.artikel.push(Object.assign({ id: newId(), sort: Math.max(0, ...data.artikel.map((i) => num(i.sort) || 0)) + 1, verlauf: [] }, fields));
+        });
+        f.hidden = true; toast('„' + fields.name + '“ gespeichert.'); renderAll();
+      } catch (e) { failed(e); }
+    };
+  }
+  $('a-new').addEventListener('click', () => openForm(null));
+  $('a-list').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-edit]'); if (b) { openForm(b.dataset.edit); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+
+  // ======================= Import =======================
+  function cellVal(ws, r, c) { const cell = ws[XLSX.utils.encode_cell({ r, c })]; return cell ? cell.v : undefined; }
+  function toISO(v) {
+    if (v instanceof Date) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+    if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10);
+    if (typeof v === 'string') { const m = v.trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/); if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); } if (/^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return v.trim(); }
+    return null;
+  }
+  const isNum = (v) => typeof v === 'number' ? isFinite(v) : (typeof v === 'string' && v.trim() !== '' && !isNaN(num(v)));
+  const lbl = (v) => String(v == null ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim();
+  function parseWorkbook(wb, obenDate) {
+    const out = [];
+    for (const name of wb.SheetNames) {
+      if (SKIP_SHEETS.includes(lbl(name))) continue;
+      const ws = wb.Sheets[name]; if (!ws || !ws['!ref']) continue;
+      const rg = XLSX.utils.decode_range(ws['!ref']); const maxR = Math.min(rg.e.r, 600), maxC = Math.min(rg.e.c, 400);
+      const cat = SHEET_TO_CAT[lbl(name)] || name;
+      const starts = []; for (let r = 0; r <= maxR; r++) if (lbl(cellVal(ws, r, 2)) === 'datum') starts.push(r);
+      if (starts.length) {
+        const sheetDates = {}; for (let c = 3; c <= maxC; c++) { const d = toISO(cellVal(ws, starts[0], c)); if (d) sheetDates[c] = d; }
+        starts.forEach((s, bi) => {
+          const end = (starts[bi + 1] || s + 10) - 1;
+          const nm = cellVal(ws, s, 0); if (nm == null || String(nm).trim() === '') return;
+          const rowOf = (test) => { for (let r = s; r <= end; r++) if (test(lbl(cellVal(ws, r, 2)))) return r; return -1; };
+          const rF = rowOf((l) => l === 'flaschen'), rK = rowOf((l) => l.startsWith('kästen') || l.startsWith('kasten')), rMin = rowOf((l) => l.startsWith('min k')), rFak = rowOf((l) => l.startsWith('umrechnung'));
+          if (rF < 0 && rK < 0) return;
+          const fak = rFak >= 0 && isNum(cellVal(ws, rFak, 3)) ? num(cellVal(ws, rFak, 3)) : 1;
+          const min = rMin >= 0 && isNum(cellVal(ws, rMin, 3)) ? num(cellVal(ws, rMin, 3)) : 0;
+          const ver = [];
+          for (let c = 3; c <= maxC; c++) {
+            const d = toISO(cellVal(ws, s, c)) || sheetDates[c]; if (!d) continue;
+            const f = rF >= 0 ? cellVal(ws, rF, c) : undefined, k = rK >= 0 ? cellVal(ws, rK, c) : undefined;
+            if (!isNum(f) && !isNum(k)) continue;
+            ver.push({ d, f: isNum(f) ? num(f) : 0, k: isNum(k) ? num(k) : 0 });
+          }
+          out.push({ name: String(nm).trim(), kategorie: cat, faktor: fak, minKaesten: min, verlauf: ver });
+        });
+        continue;
+      }
+      let hr = -1; for (let r = 0; r <= Math.min(maxR, 20); r++) if (lbl(cellVal(ws, r, 1)).startsWith('kästen') && lbl(cellVal(ws, r, 2)).startsWith('flaschen')) { hr = r; break; }
+      if (hr >= 0) {
+        for (let r = hr + 1; r <= maxR; r++) {
+          const nm = cellVal(ws, r, 0); if (nm == null || String(nm).trim() === '') continue;
+          const k = cellVal(ws, r, 1), f = cellVal(ws, r, 2), m = cellVal(ws, r, 3);
+          let mhd = ''; if (m != null && String(m).trim() !== '') mhd = typeof m === 'number' ? dDE(toISO(m)) : String(m).trim();
+          out.push({ name: String(nm).trim(), kategorie: cat, faktor: null, minKaesten: null, mhd, verlauf: (isNum(k) || isNum(f)) ? [{ d: obenDate, f: isNum(f) ? num(f) : 0, k: isNum(k) ? num(k) : 0 }] : [] });
+        }
+      }
+    }
+    return out;
+  }
+  function planImport(parsed, items) {
+    const plan = { creates: [], updates: [], newEntries: 0, changedEntries: 0, lines: [] };
+    const idx = {}; items.forEach((i) => { idx[normName(i.kategorie) + '|' + normName(i.name)] = i; });
+    let sort = Math.max(0, ...items.map((i) => num(i.sort) || 0));
+    for (const p of parsed) {
+      const ex = idx[normName(p.kategorie) + '|' + normName(p.name)];
+      if (!ex) {
+        sort++;
+        plan.creates.push({ name: p.name, kategorie: p.kategorie, faktor: p.faktor || 1, minKaesten: p.minKaesten || 0, mhd: p.mhd || '', notiz: '', sort, verlauf: p.verlauf });
+        plan.newEntries += p.verlauf.length; plan.lines.push('Neu: ' + p.kategorie + ' · ' + p.name + ' (' + p.verlauf.length + ' Zählungen)');
+        continue;
+      }
+      const v = clone(ex.verlauf || []); let nNew = 0, nChg = 0;
+      for (const e of p.verlauf) { const i = v.findIndex((x) => x.d === e.d); if (i < 0) { v.push(e); nNew++; } else if (num(v[i].f) !== e.f || num(v[i].k) !== e.k) { v[i] = e; nChg++; } }
+      const patch = {};
+      if (p.faktor != null && p.faktor !== faktor(ex)) patch.faktor = p.faktor;
+      if (p.minKaesten != null && p.minKaesten !== (num(ex.minKaesten) || 0)) patch.minKaesten = p.minKaesten;
+      if (p.mhd && p.mhd !== ex.mhd) patch.mhd = p.mhd;
+      if (nNew || nChg) { v.sort((a, b) => a.d < b.d ? -1 : 1); patch.verlauf = v; }
+      if (Object.keys(patch).length) {
+        plan.updates.push({ id: ex.id, patch }); plan.newEntries += nNew; plan.changedEntries += nChg;
+        const bits = []; if (nNew) bits.push(nNew + ' neue Zählung' + (nNew > 1 ? 'en' : '')); if (nChg) bits.push(nChg + ' geändert'); if (patch.faktor != null || patch.minKaesten != null) bits.push('Stammdaten'); if (patch.mhd) bits.push('MHD');
+        plan.lines.push('Aktualisiert: ' + p.kategorie + ' · ' + p.name + ' (' + bits.join(', ') + ')');
+      }
+    }
+    return plan;
+  }
+  function resetImport() { S.importParsed = null; $('imp-preview').innerHTML = ''; $('imp-file').value = ''; }
+  $('imp-file').addEventListener('change', async (ev) => {
+    const file = ev.target.files[0]; if (!file) return;
+    $('imp-preview').innerHTML = ''; S.importParsed = null;
+    $('imp-status').textContent = 'Lade Excel-Leser …';
+    try {
+      await need('xlsx');
+      $('imp-status').textContent = 'Lese „' + file.name + '“ … (große Dateien brauchen einige Sekunden)';
+      await new Promise((r) => setTimeout(r, 30));
+      const buf = await file.arrayBuffer();
+      const names = XLSX.read(buf, { type: 'array', bookSheets: true }).SheetNames;
+      const wb = XLSX.read(buf, { type: 'array', sheets: names.filter((n) => !SKIP_SHEETS.includes(lbl(n))), sheetRows: 600, cellFormula: false, cellHTML: false, cellStyles: false });
+      const parsed = parseWorkbook(wb, $('imp-oben-date').value || today());
+      if (!parsed.length) { $('imp-status').innerHTML = '<span class="cons">In dieser Datei wurde kein bekannter Aufbau gefunden (Spalte C mit „Datum“, „Flaschen“, „Kästen“ oder ein Blatt mit Kästen/Flaschen-Kopf).</span>'; return; }
+      const plan = planImport(parsed, S.items); S.importParsed = parsed;
+      const nothing = !plan.creates.length && !plan.updates.length;
+      const maxD = (new Date().getFullYear() + 1) + '-12-31';
+      const odd = [...new Set(parsed.flatMap((p) => p.verlauf.map((e) => e.d)))].filter((d) => d < '2020-01-01' || d > maxD).sort();
+      $('imp-status').innerHTML = esc(parsed.length + ' Artikel in der Datei gefunden.') + (odd.length ? ' <span class="cons">Achtung, auffällige Datumswerte (Tippfehler in der Excel?): ' + esc(odd.map((d) => dDE(d)).join(', ')) + '. Am besten erst in der Excel korrigieren.</span>' : '');
+      $('imp-preview').innerHTML = nothing ? '<div class="banner">Alles schon auf dem Stand dieser Datei. Es gibt nichts zu übernehmen.</div>' :
+        '<div class="stack"><div><b>' + plan.creates.length + '</b> neue Artikel · <b>' + plan.updates.length + '</b> Artikel aktualisiert · <b>' + plan.newEntries + '</b> neue Zählwerte · <b>' + plan.changedEntries + '</b> geänderte Zählwerte</div>' +
+        '<div class="preview-list">' + plan.lines.map((l) => '<div>' + esc(l) + '</div>').join('') + '</div>' +
+        '<div class="row"><button class="primary" id="imp-apply" type="button">Änderungen übernehmen</button><button id="imp-cancel" type="button">Verwerfen</button></div></div>';
+      if (!nothing) {
+        $('imp-cancel').onclick = () => { resetImport(); $('imp-status').textContent = ''; };
+        $('imp-apply').onclick = async () => {
+          $('imp-apply').disabled = true; $('imp-status').textContent = 'Übernehme in OneDrive …';
+          try {
+            let p2;
+            await commit((data) => {
+              p2 = planImport(S.importParsed, data.artikel);
+              p2.creates.forEach((c) => data.artikel.push(Object.assign({ id: newId() }, c)));
+              p2.updates.forEach((u) => { const a = data.artikel.find((x) => x.id === u.id); if (a) Object.assign(a, u.patch); });
+            });
+            $('imp-status').textContent = 'Import abgeschlossen: ' + p2.creates.length + ' neu, ' + p2.updates.length + ' aktualisiert.'; resetImport(); toast('Import übernommen.'); renderAll();
+          } catch (e) { $('imp-apply').disabled = false; $('imp-status').textContent = 'Import fehlgeschlagen: ' + (e.message || e); }
+        };
+      }
+    } catch (e) { $('imp-status').innerHTML = '<span class="cons">Die Datei konnte nicht gelesen werden: ' + esc(e.message || e) + '</span>'; }
+  });
+
+  // ======================= Excel-Export =======================
+  const sheetName = (c) => ({ 'Sekt/Wein': 'Sekt_Wein', 'Alkoholfrei': 'Alk.-Frei' }[c] || c).replace(/[\\\/\?\*\[\]:]/g, '_').slice(0, 31);
+  const serial = (iso) => Math.round((Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5);
+  function buildWorkbook() {
+    const wb = XLSX.utils.book_new(), A = XLSX.utils.encode_cell;
+    const ov = [['Aktueller Lagerbestand', '', '', '', '', '', 'Stand ' + dDE(today())], [], ['Kategorie', 'Artikel', 'Kästen', 'Flaschen', 'Gesamt Fl.', 'Min. Kästen', 'Status', 'Gezählt am']];
+    for (const c of cats()) for (const it of byCat(c)) { const e = lastEntry(it); ov.push([c, it.name, e ? num(e.k) : '', e ? num(e.f) : '', e ? total(it, e) : '', num(it.minKaesten) || 0, status(it).txt, e ? dDE(e.d) : '']); }
+    const wsO = XLSX.utils.aoa_to_sheet(ov); wsO['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 8 }, { wch: 9 }, { wch: 10 }, { wch: 11 }, { wch: 14 }, { wch: 12 }];
+    for (const c of cats()) {
+      const items = byCat(c);
+      if (c === 'Lager Oben') {
+        const aoa = [[], ['Aktueller Lagerbestand Oben'], [], [], ['', 'Kästen', 'Flaschen', 'MHD', 'Gezählt am']];
+        items.forEach((it) => { const e = lastEntry(it); aoa.push([it.name, e ? num(e.k) : 0, e ? num(e.f) : 0, it.mhd || '', e ? dDE(e.d) : '']); });
+        const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 24 }, { wch: 8 }, { wch: 9 }, { wch: 18 }, { wch: 12 }];
+        XLSX.utils.book_append_sheet(wb, ws, sheetName(c)); continue;
+      }
+      const dates = [...new Set(items.flatMap((i) => (i.verlauf || []).map((e) => e.d)))].sort();
+      const ws = {}; const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
+      ws[A({ r: 0, c: 0 })] = { t: 's', v: c };
+      items.forEach((it, bi) => {
+        const s = 1 + bi * 10, fk = faktor(it), byD = {}; (it.verlauf || []).forEach((e) => { byD[e.d] = e; });
+        merges.push({ s: { r: s, c: 0 }, e: { r: s + 9, c: 0 } });
+        ws[A({ r: s, c: 0 })] = { t: 's', v: it.name };
+        [['Datum', 0], ['Anzahl', 1], ['Flaschen', 2], ['Kästen', 3], ['Min Kästen', 5], ['Min Flaschen', 6], ['Umrechnungsfaktor', 7]].forEach(([l, o]) => { ws[A({ r: s + o, c: 2 })] = { t: 's', v: l }; });
+        ws[A({ r: s + 5, c: 3 })] = { t: 'n', v: num(it.minKaesten) || 0 };
+        ws[A({ r: s + 6, c: 3 })] = { t: 'n', v: (num(it.minKaesten) || 0) * fk, f: A({ r: s + 5, c: 3 }) + '*' + A({ r: s + 7, c: 3 }) };
+        ws[A({ r: s + 7, c: 3 })] = { t: 'n', v: fk };
+        dates.forEach((d, j) => {
+          const c2 = 3 + j, e = byD[d];
+          ws[A({ r: s, c: c2 })] = { t: 'n', v: serial(d), z: 'dd.mm.yyyy' };
+          if (!e) return;
+          ws[A({ r: s + 2, c: c2 })] = { t: 'n', v: num(e.f) || 0 };
+          ws[A({ r: s + 3, c: c2 })] = { t: 'n', v: num(e.k) || 0 };
+          ws[A({ r: s + 1, c: c2 })] = { t: 'n', v: total(it, e), f: A({ r: s + 2, c: c2 }) + '+$D$' + (s + 8) + '*' + A({ r: s + 3, c: c2 }) };
+        });
+      });
+      ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(1, items.length * 10), c: Math.max(3, 2 + dates.length) } });
+      ws['!merges'] = merges; ws['!cols'] = [{ wch: 22 }, { wch: 2 }, { wch: 17 }].concat(dates.map(() => ({ wch: 11 })));
+      XLSX.utils.book_append_sheet(wb, ws, sheetName(c));
+    }
+    XLSX.utils.book_append_sheet(wb, wsO, 'Aktueller Bestand');
+    return wb;
+  }
+  $('xls-btn').addEventListener('click', async () => {
+    $('xls-status').textContent = 'Erzeuge Datei …';
+    try { await need('xlsx'); saveLocal('Lagerverwaltung_' + today() + '.xlsx', XLSX.write(buildWorkbook(), { type: 'array', bookType: 'xlsx' }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); $('xls-status').textContent = 'Heruntergeladen.'; }
+    catch (e) { $('xls-status').textContent = 'Fehler: ' + (e.message || e); }
+  });
+
+  // ======================= PDF A4 =======================
+  $('pdf-btn').addEventListener('click', async () => {
+    $('pdf-status').textContent = 'Erzeuge PDF …';
+    try {
+      await need('jspdf'); await need('autotable');
+      const blank = $('pdf-blank').checked, oben = $('pdf-oben').checked, land = $('pdf-landscape').checked;
+      const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: land ? 'landscape' : 'portrait' });
+      const PW = doc.internal.pageSize.getWidth(), PH = doc.internal.pageSize.getHeight(), M = 12;
+      const dates = allDates(), stand = dates.length ? dDE(dates[dates.length - 1]) : '–';
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.text('Lagerbestand', M, 16);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(90);
+      doc.text('Letzte Zählung: ' + stand + '   ·   gedruckt am ' + dDE(today()), M, 22); doc.setTextColor(0);
+      let y = 27; const accent = [185, 101, 10], dark = [31, 38, 47];
+      const low = cats().flatMap(byCat).filter((i) => status(i).cls === 'bad' && (oben || i.kategorie !== 'Lager Oben'));
+      if (low.length) {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...accent); doc.text('Nachbestellen (' + low.length + ')', M, y + 4); doc.setTextColor(0);
+        doc.autoTable({ startY: y + 6, margin: { left: M, right: M }, theme: 'grid', styles: { fontSize: 8.5, cellPadding: 1.3 }, headStyles: { fillColor: accent, textColor: 255 },
+          head: [['Artikel', 'Kategorie', 'Bestand Fl.', 'Minimum Fl.', 'Fehlen Fl.', 'ca. Kästen']],
+          body: low.map((i) => { const t = total(i, lastEntry(i)), m = (num(i.minKaesten) || 0) * faktor(i); return [i.name, i.kategorie, fmt(t), fmt(m), fmt(m - t), faktor(i) > 1 ? fmt(Math.ceil((m - t) / faktor(i))) : '']; }),
+          columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } } });
+        y = doc.lastAutoTable.finalY + 6;
+      }
+      for (const c of cats()) {
+        if (c === 'Lager Oben' && !oben) continue;
+        const items = byCat(c); if (!items.length) continue;
+        if (y > PH - 30) { doc.addPage(); y = 14; }
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.text(c, M, y + 4);
+        const head = ['Artikel', 'Kästen', 'Fl.', 'Gesamt', 'Min. K', 'Status'].concat(c === 'Lager Oben' ? ['MHD'] : []).concat(blank ? ['Ist K', 'Ist Fl.'] : []);
+        const body = items.map((i) => { const e = lastEntry(i); return [i.name, fmt(e && num(e.k)), fmt(e && num(e.f)), fmt(total(i, e)), fmt(num(i.minKaesten) || null), status(i).txt].concat(c === 'Lager Oben' ? [i.mhd || ''] : []).concat(blank ? ['', ''] : []); });
+        const cs = { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right', fontStyle: 'bold' }, 4: { halign: 'right' } };
+        if (blank) { cs[head.length - 2] = { cellWidth: 16 }; cs[head.length - 1] = { cellWidth: 16 }; }
+        doc.autoTable({ startY: y + 6, margin: { left: M, right: M }, theme: 'grid', styles: { fontSize: 8.5, cellPadding: 1.3, lineColor: [200, 200, 200] }, headStyles: { fillColor: dark, textColor: 255 }, columnStyles: cs, head: [head], body,
+          didParseCell: (d) => { if (d.section === 'body' && d.column.index === 5) { const v = d.cell.raw; if (v === 'Nachbestellen') { d.cell.styles.textColor = [179, 53, 43]; d.cell.styles.fontStyle = 'bold'; } else if (v === 'knapp') d.cell.styles.textColor = [154, 106, 0]; } } });
+        y = doc.lastAutoTable.finalY + 6;
+      }
+      const pages = doc.getNumberOfPages();
+      for (let p = 1; p <= pages; p++) { doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(120); doc.text('Lagertool · Stand ' + stand, M, PH - 6); doc.text('Seite ' + p + ' / ' + pages, PW - M, PH - 6, { align: 'right' }); }
+      saveLocal('Lagerbestand_' + today() + '.pdf', doc.output('blob'));
+      $('pdf-status').textContent = 'Heruntergeladen.';
+    } catch (e) { $('pdf-status').textContent = 'PDF konnte nicht erzeugt werden: ' + (e.message || e); }
+  });
+
+  // ======================= Navigation =======================
+  const VIEWS = ['bestand', 'zaehlung', 'verbrauch', 'artikel', 'daten'];
+  function renderAll() {
+    const v = S.view;
+    if (v === 'zaehlung') { if ($('z-body').contains(document.activeElement)) S.pendingRender = true; else renderZaehlung(); }
+    if (v === 'bestand') renderBestand();
+    if (v === 'verbrauch') renderVerbrauch();
+    if (v === 'artikel') renderArtikel();
+    $('pdf-btn').disabled = !S.items.length; $('xls-btn').disabled = !S.items.length;
+  }
+  function route() {
+    const h = (location.hash || '').slice(1); S.view = VIEWS.includes(h) ? h : 'bestand';
+    document.querySelectorAll('[data-section]').forEach((s) => { s.hidden = s.dataset.section !== S.view; });
+    document.querySelectorAll('nav.tabs a').forEach((a) => { if (a.dataset.view === S.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    renderAll();
+  }
+  window.addEventListener('hashchange', route);
+  $('bestand-q').addEventListener('input', renderBestand);
+  $('bestand-cat').addEventListener('change', renderBestand);
+  $('bestand-low').addEventListener('change', renderBestand);
+  $('bestand-body').addEventListener('click', (ev) => { if (ev.target.closest('a')) return; const tr = ev.target.closest('tr[data-item]'); if (!tr) return; const it = S.items.find((i) => i.id === tr.dataset.item); if (!it) return; S.vbCat = it.kategorie; S.vbItem = it.id; S.delConfirm = null; location.hash = 'verbrauch'; });
+  $('imp-oben-date').value = today();
+  window.addEventListener('beforeunload', (e) => { if (S.busy || Object.keys(S.draft).length) { e.preventDefault(); e.returnValue = ''; } });
+
+  initAuth();
+})();
+</script>
+</body>
+</html>
