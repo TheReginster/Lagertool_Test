@@ -36,7 +36,8 @@ header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10p
 .brand b { font-family: var(--font-display); font-size: 26px; letter-spacing: .06em; text-transform: uppercase; }
 .brand span { color: var(--band-muted); font-size: 13px; }
 .acct { display: flex; align-items: center; gap: 8px; color: var(--band-muted); font-size: 13px; }
-.acct button { background: transparent; color: var(--band-muted); border-color: #3a434f; padding: 3px 10px; font-size: 13px; }
+.acct button { background: transparent; color: var(--band-ink); border-color: #3a434f; padding: 7px 12px; font-size: 14px; }
+.acct button.savebtn.dirty { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
 nav.tabs a { color: var(--band-muted); text-decoration: none; font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: .04em; text-transform: uppercase; padding: 6px 12px; border-radius: var(--r); }
 nav.tabs a:hover { color: var(--band-ink); background: rgba(255,255,255,.07); }
@@ -130,28 +131,22 @@ td.name { white-space: normal; min-width: 150px; font-weight: 500; }
 <header class="top">
   <div class="wrap">
     <div class="brand"><b>Lagertool</b><span id="sync-state">startet …</span></div>
-    <nav class="tabs" aria-label="Ansichten" id="nav" hidden>
+    <nav class="tabs" aria-label="Ansichten" id="nav">
       <a href="#bestand" data-view="bestand">Bestand</a>
       <a href="#zaehlung" data-view="zaehlung">Zählung</a>
       <a href="#verbrauch" data-view="verbrauch">Verbrauch</a>
       <a href="#artikel" data-view="artikel">Artikel</a>
       <a href="#daten" data-view="daten">Import / Druck</a>
     </nav>
-    <div class="acct" id="acct" hidden><span id="acct-name"></span><button type="button" id="logout">Abmelden</button></div>
+    <div class="acct" id="acct"><button type="button" id="btn-open">Excel öffnen</button><button type="button" id="btn-save" class="savebtn" disabled>Speichern</button></div>
+    <input type="file" id="file-in" accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
   </div>
 </header>
 
 <main class="wrap">
   <div id="banner"></div>
 
-  <section id="v-login" class="login" hidden>
-    <h1>Lagertool</h1>
-    <p>Die Lagerdaten liegen in deinem OneDrive im Ordner <b id="login-folder"></b>. Melde dich mit deinem Microsoft-Konto an, um sie zu öffnen.</p>
-    <button class="primary" id="login-btn" type="button">Mit Microsoft anmelden</button>
-    <p class="small" id="login-msg"></p>
-  </section>
-
-  <div id="app" hidden>
+  <div id="app">
   <section id="v-bestand" data-section="bestand">
     <div class="head">
       <div><h1>Aktueller Lagerbestand</h1><div class="muted small">Letzter Stand je Artikel aus der jeweils jüngsten Zählung</div></div>
@@ -234,9 +229,12 @@ td.name { white-space: normal; min-width: 150px; font-weight: 500; }
     <div class="head"><div><h1>Import, Export &amp; Druck</h1></div></div>
     <div class="stack">
       <div class="panel stack">
-        <h2>OneDrive</h2>
-        <p class="note">Daten: <b id="od-data"></b>. Nach jedem Speichern legt das Tool zusätzlich eine aktuelle Excel daneben: <b id="od-xlsx"></b>.</p>
-        <div class="small" id="od-status"></div>
+        <h2>Excel-Datei</h2>
+        <p class="note">Geöffnet: <b id="file-name">–</b></p>
+        <div id="file-state" class="small muted"></div>
+        <div class="row"><button type="button" id="btn-open2">Excel öffnen</button><button type="button" class="primary" id="btn-save2">In Excel speichern</button></div>
+        <div id="save-msg" class="small muted"></div>
+        <p class="note"><b>Handy:</b> „Excel öffnen“ → OneDrive wählen → Datei antippen. Nach dem Zählen „Speichern“ → im Teilen-Menü <b>OneDrive</b> (Android) bzw. <b>„In Dateien sichern“ → OneDrive</b> (iPhone) wählen → gleichen Ordner wählen → <b>Ersetzen</b>.<br><b>PC (Chrome/Edge):</b> Die Datei aus dem OneDrive-Ordner öffnen, „Speichern“ schreibt direkt hinein.<br>Bis zum Speichern bleiben alle Änderungen auf diesem Gerät erhalten, auch wenn du den Browser schließt.</p>
       </div>
       <div class="panel stack">
         <h2>Excel importieren</h2>
@@ -270,26 +268,12 @@ td.name { white-space: normal; min-width: 150px; font-weight: 500; }
 <div id="toast" class="toast" hidden></div>
 
 <script>
-// ======================= EINSTELLUNGEN =======================
-const CONFIG = {
-  // Anwendungs-ID (Client-ID) aus der App-Registrierung im Azure-Portal:
-  clientId: 'HIER_CLIENT_ID_EINTRAGEN',
-  // Ordner in deinem OneDrive (Unterordner mit / trennen, z. B. 'Cloud4/Lager/Lagertool'):
-  folder: 'Lagertool',
-  dataFile: 'lagerdaten.json',
-  excelFile: 'Lagerverwaltung_aktuell.xlsx'
-};
-// =============================================================
-
 (function () {
   'use strict';
-  const SCOPES = ['Files.ReadWrite', 'User.Read'];
-  const GRAPH = 'https://graph.microsoft.com/v1.0';
   const CAT_ORDER = ['Bier', 'Sekt/Wein', 'Alkoholfrei', 'Cocktailzeug', 'Schnaps', 'Lager Oben'];
   const SHEET_TO_CAT = { 'bier': 'Bier', 'sekt_wein': 'Sekt/Wein', 'sekt/wein': 'Sekt/Wein', 'alk.-frei': 'Alkoholfrei', 'alkoholfrei': 'Alkoholfrei', 'cocktailzeug': 'Cocktailzeug', 'schnaps': 'Schnaps', 'lager oben': 'Lager Oben' };
   const SKIP_SHEETS = ['aktueller bestand', 'archiv'];
   const LIBS = {
-    msal: ['https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js', 'https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js'],
     xlsx: ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'],
     jspdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'],
     autotable: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js']
@@ -326,140 +310,112 @@ const CONFIG = {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  // ======================= Microsoft-Anmeldung & OneDrive =======================
-  const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
-  async function initAuth() {
-    $('login-folder').textContent = CONFIG.folder;
-    if (!CONFIG.clientId || CONFIG.clientId.indexOf('HIER_') === 0) {
-      showLogin('Die Client-ID fehlt noch. Trage sie oben im Skript bei CONFIG.clientId ein (siehe Einrichtungsanleitung).', true); return;
-    }
-    if (location.protocol === 'file:') { showLogin('Die Anmeldung funktioniert nur, wenn die Seite über ihre Web-Adresse (z. B. GitHub Pages) geöffnet wird, nicht als lokale Datei.', true); return; }
-    try { await need('msal'); } catch (e) { showLogin('Die Microsoft-Anmeldebibliothek konnte nicht geladen werden. Prüfe die Internetverbindung.', true); return; }
-    S.pca = new msal.PublicClientApplication({
-      auth: { clientId: CONFIG.clientId, authority: 'https://login.microsoftonline.com/common', redirectUri: redirectUri() },
-      cache: { cacheLocation: 'localStorage', storeAuthStateInCookie: false }
-    });
-    try {
-      const res = await S.pca.handleRedirectPromise();
-      if (res && res.account) S.account = res.account;
-    } catch (e) { showLogin('Anmeldung fehlgeschlagen: ' + (e.errorMessage || e.message || e), true); return; }
-    if (!S.account) { const all = S.pca.getAllAccounts(); if (all.length) S.account = all[0]; }
-    if (!S.account) { showLogin(''); return; }
-    S.pca.setActiveAccount(S.account);
-    startApp();
+  // ======================= Speicher: die Excel-Datei selbst =======================
+  // Öffnen: Dateiauswahl (Handy: OneDrive über die Dateien-App). Speichern: direkt in die Datei (PC, Chrome/Edge)
+  // oder über das Teilen-Menü zurück nach OneDrive (Handy), sonst Download.
+  const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const LS_KEY = 'lagertool-arbeitskopie';
+  const who = () => '';
+  S.data = { version: 1, artikel: [] }; S.dirty = false; S.fileName = ''; S.fileHandle = null; S.openConfirm = false;
+  function persist() {
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ fileName: S.fileName, dirty: S.dirty, savedAt: new Date().toISOString(), data: S.data })); } catch (e) { /* Speicher voll oder gesperrt */ }
   }
-  function showLogin(msg, err) {
-    $('v-login').hidden = false; $('app').hidden = true; $('nav').hidden = true; $('acct').hidden = true;
-    $('login-msg').textContent = msg || ''; $('login-msg').className = 'small' + (err ? ' cons' : ' muted');
-    $('login-btn').disabled = !S.pca; setState('nicht angemeldet');
+  function applyData(data) {
+    S.data = data; S.items = data.artikel; S.loaded = true;
+    updateFileUI();
   }
-  $('login-btn').addEventListener('click', () => { if (S.pca) S.pca.loginRedirect({ scopes: SCOPES, prompt: 'select_account' }); });
-  $('logout').addEventListener('click', () => { if (S.pca) S.pca.logoutRedirect({ account: S.account, postLogoutRedirectUri: redirectUri() }); });
-
-  async function token() {
-    try { return (await S.pca.acquireTokenSilent({ scopes: SCOPES, account: S.account })).accessToken; }
-    catch (e) {
-      if (e instanceof msal.InteractionRequiredAuthError || (e && /interaction_required|login_required|consent_required/.test(e.errorCode || ''))) { await S.pca.acquireTokenRedirect({ scopes: SCOPES, account: S.account }); }
-      throw e;
-    }
+  function updateFileUI() {
+    const n = S.items.length;
+    setState(S.fileName ? (S.fileName + ' · ' + n + ' Artikel') : 'keine Excel geöffnet');
+    const sv = $('btn-save'); sv.disabled = !n; sv.classList.toggle('dirty', S.dirty);
+    sv.textContent = S.dirty ? 'Speichern •' : 'Speichern';
+    $('file-name').textContent = S.fileName || '–';
+    $('file-state').textContent = !S.fileName && !n ? 'Noch keine Datei geöffnet.' : S.dirty ? 'Es gibt Änderungen, die noch nicht in der Excel gespeichert sind.' : 'Alle Änderungen sind gespeichert.';
+    $('file-state').className = 'small ' + (S.dirty ? 'cons' : 'muted');
   }
-  async function graph(path, opts) {
-    opts = opts || {}; const t = await token();
-    const headers = Object.assign({ Authorization: 'Bearer ' + t }, opts.headers || {});
-    return fetch(path.indexOf('http') === 0 ? path : GRAPH + path, Object.assign({}, opts, { headers, cache: 'no-store' }));
-  }
-  const segs = () => CONFIG.folder.split('/').map((s) => s.trim()).filter(Boolean);
-  const itemPath = (name) => '/me/drive/root:/' + segs().concat([name]).map(encodeURIComponent).join('/');
-  async function ensureFolder() {
-    let parent = [];
-    for (const seg of segs()) {
-      const url = parent.length ? '/me/drive/root:/' + parent.map(encodeURIComponent).join('/') + ':/children' : '/me/drive/root/children';
-      const r = await graph(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: seg, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }) });
-      if (!r.ok && r.status !== 409) throw new Error('Ordner „' + seg + '“ konnte nicht angelegt werden (' + r.status + ')');
-      parent.push(seg);
-    }
-  }
-  async function readRemote() {
-    const r = await graph(itemPath(CONFIG.dataFile));
-    if (r.status === 404) return { data: { version: 1, artikel: [] }, etag: null, missing: true };
-    if (!r.ok) throw new Error('OneDrive antwortet mit Fehler ' + r.status);
-    const meta = await r.json();
-    const dl = meta['@microsoft.graph.downloadUrl'];
-    const c = dl ? await fetch(dl, { cache: 'no-store' }) : await graph(itemPath(CONFIG.dataFile) + ':/content');
-    if (!c.ok) throw new Error('Datendatei konnte nicht gelesen werden (' + c.status + ')');
-    const text = await c.text();
-    let data; try { data = JSON.parse(text.replace(/^﻿/, '')); } catch (e) { throw new Error('Die Datei ' + CONFIG.dataFile + ' ist kein gültiges JSON.'); }
-    if (!Array.isArray(data.artikel)) data.artikel = [];
-    return { data, etag: meta.eTag, missing: false };
-  }
-  async function remoteEtag() { const r = await graph(itemPath(CONFIG.dataFile) + '?$select=eTag'); if (r.status === 404) return null; if (!r.ok) throw new Error(String(r.status)); return (await r.json()).eTag; }
-  function applyData(data, etag) {
-    S.items = (data.artikel || []).map((a) => { if (!a.id) a.id = newId(); return a; });
-    S.etag = etag; S.loaded = true;
-    setState('OneDrive · ' + S.items.length + ' Artikel · ' + hhmm());
-  }
-  async function reload(quiet) {
-    try {
-      if (!quiet) setState('lädt aus OneDrive …');
-      const r = await readRemote(); applyData(r.data, r.etag);
-      if (r.missing) banner('In deinem OneDrive gibt es noch keine Datei „' + CONFIG.folder + '/' + CONFIG.dataFile + '“. Lege die mitgelieferte lagerdaten.json dort ab oder importiere deine Excel unter „Import / Druck“.');
-      else if (!quiet) banner('');
-      renderAll();
-    } catch (e) { setState('Fehler beim Laden'); banner('Daten konnten nicht aus OneDrive geladen werden: ' + (e.message || e), true); S.loaded = true; renderAll(); }
-  }
-  // Jede Änderung: frisch lesen, Änderung anwenden, nur schreiben wenn die Datei inzwischen unverändert ist (eTag)
   async function commit(mutate) {
-    if (S.busy) throw new Error('Es wird gerade gespeichert. Bitte kurz warten.');
-    S.busy = true; setState('speichert …');
+    mutate(S.data);
+    S.data.geaendert = new Date().toISOString();
+    S.dirty = true; persist(); applyData(S.data);
+  }
+  async function readExcelFile(file) {
+    await need('xlsx');
+    setState('lese ' + file.name + ' …');
+    await new Promise((r) => setTimeout(r, 30));
+    const buf = await file.arrayBuffer();
+    const names = XLSX.read(buf, { type: 'array', bookSheets: true }).SheetNames;
+    const wb = XLSX.read(buf, { type: 'array', sheets: names.filter((n) => !SKIP_SHEETS.includes(lbl(n))), sheetRows: 600, cellFormula: false, cellHTML: false, cellStyles: false });
+    const fileDate = file.lastModified ? new Date(file.lastModified) : new Date();
+    const obenDate = fileDate.getFullYear() + '-' + String(fileDate.getMonth() + 1).padStart(2, '0') + '-' + String(fileDate.getDate()).padStart(2, '0');
+    const parsed = parseWorkbook(wb, obenDate);
+    if (!parsed.length) throw new Error('In dieser Datei wurde kein bekannter Aufbau gefunden. Bitte die Lager-Excel wählen.');
+    return parsed.map((p, i) => ({ id: newId(), sort: i + 1, name: p.name, kategorie: p.kategorie, faktor: p.faktor || 1, minKaesten: p.minKaesten || 0, mhd: p.mhd || '', notiz: p.notiz || '', verlauf: p.verlauf }));
+  }
+  async function openFile(file, handle) {
     try {
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const cur = await readRemote();
-        mutate(cur.data);
-        cur.data.version = 1; cur.data.geaendert = new Date().toISOString();
-        if (cur.missing) await ensureFolder();
-        const headers = { 'Content-Type': 'application/json' };
-        let url = itemPath(CONFIG.dataFile) + ':/content';
-        if (cur.etag) headers['If-Match'] = cur.etag; else url += '?@microsoft.graph.conflictBehavior=fail';
-        const r = await graph(url, { method: 'PUT', headers, body: JSON.stringify(cur.data) });
-        if (r.status === 412 || r.status === 409) { await new Promise((res) => setTimeout(res, 400 + Math.random() * 600)); continue; }
-        if (r.status === 423) throw new Error('Die Datendatei ist gerade gesperrt. In ein paar Sekunden erneut versuchen.');
-        if (!r.ok) throw new Error('OneDrive hat das Speichern abgelehnt (' + r.status + ')');
-        const meta = await r.json();
-        applyData(cur.data, meta.eTag); banner('');
-        scheduleExcelMirror();
-        return;
-      }
-      throw new Error('Die Datei wurde gleichzeitig auf einem anderen Gerät geändert. Bitte erneut speichern.');
-    } finally { S.busy = false; if (S.loaded) setState('OneDrive · ' + S.items.length + ' Artikel · ' + hhmm()); }
+      const artikel = await readExcelFile(file);
+      S.fileName = file.name; S.fileHandle = handle || null; S.dirty = false; S.draft = {};
+      applyData({ version: 1, artikel }); persist();
+      const maxD = (new Date().getFullYear() + 1) + '-12-31';
+      const odd = [...new Set(artikel.flatMap((p) => p.verlauf.map((e) => e.d)))].filter((d) => d < '2020-01-01' || d > maxD).sort();
+      banner(odd.length ? 'Achtung: auffällige Datumswerte in der Excel (Tippfehler?): ' + odd.map((d) => dDE(d)).join(', ') + '. Bitte in der Excel korrigieren.' : '', odd.length > 0);
+      toast(file.name + ' geöffnet: ' + artikel.length + ' Artikel.');
+      renderAll();
+    } catch (e) { setState('Fehler'); banner('Die Datei konnte nicht gelesen werden: ' + (e.message || e), true); updateFileUI(); }
   }
-  function startApp() {
-    $('v-login').hidden = true; $('app').hidden = false; $('nav').hidden = false; $('acct').hidden = false;
-    $('acct-name').textContent = S.account.name || S.account.username || '';
-    $('od-data').textContent = 'OneDrive/' + CONFIG.folder + '/' + CONFIG.dataFile;
-    $('od-xlsx').textContent = 'OneDrive/' + CONFIG.folder + '/' + CONFIG.excelFile;
-    route(); reload();
-    // Änderungen anderer Geräte abholen
-    setInterval(checkRemote, 45000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRemote(); });
+  async function pickFile() {
+    if (S.dirty && !S.openConfirm) {
+      S.openConfirm = true; $('btn-open').textContent = 'Änderungen verwerfen?';
+      setTimeout(() => { S.openConfirm = false; $('btn-open').textContent = 'Excel öffnen'; }, 4000);
+      return;
+    }
+    S.openConfirm = false; $('btn-open').textContent = 'Excel öffnen';
+    if (window.showOpenFilePicker && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      try {
+        const [h] = await window.showOpenFilePicker({ types: [{ description: 'Excel', accept: { [XLSX_MIME]: ['.xlsx'] } }], multiple: false });
+        await openFile(await h.getFile(), h); return;
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    $('file-in').value = ''; $('file-in').click();
   }
-  async function checkRemote() {
-    if (document.hidden || S.busy || !S.loaded) return;
-    try { const e = await remoteEtag(); if (e && e !== S.etag) await reload(true); } catch (e) { /* nächster Versuch */ }
-  }
-
-  // Excel-Spiegel in OneDrive
-  let mirrorTimer = null;
-  function scheduleExcelMirror() { clearTimeout(mirrorTimer); mirrorTimer = setTimeout(mirrorExcel, 2500); }
-  async function mirrorExcel() {
+  $('file-in').addEventListener('change', (ev) => { const f = ev.target.files[0]; if (f) openFile(f, null); });
+  $('btn-open').addEventListener('click', pickFile);
+  $('btn-open2').addEventListener('click', pickFile);
+  async function saveExcel() {
     try {
       await need('xlsx');
-      const out = XLSX.write(buildWorkbook(), { type: 'array', bookType: 'xlsx' });
-      const r = await graph(itemPath(CONFIG.excelFile) + ':/content', { method: 'PUT', headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, body: out });
-      if (r.status === 423) { $('od-status').textContent = 'Die Excel ist gerade geöffnet und wurde nicht ersetzt. Sie wird beim nächsten Speichern aktualisiert.'; return; }
-      if (!r.ok) throw new Error(String(r.status));
-      const meta = await r.json();
-      $('od-status').innerHTML = 'Excel in OneDrive aktualisiert um ' + esc(hhmm()) + (meta.webUrl && /^https:\/\//.test(meta.webUrl) ? ' · <a href="' + esc(meta.webUrl) + '" target="_blank" rel="noopener">in OneDrive öffnen</a>' : '');
-    } catch (e) { $('od-status').textContent = 'Excel in OneDrive konnte nicht aktualisiert werden (' + (e.message || e) + ').'; }
+      const name = S.fileName || ('Lagerverwaltung_' + today() + '.xlsx');
+      const blob = new Blob([XLSX.write(buildWorkbook(), { type: 'array', bookType: 'xlsx' })], { type: XLSX_MIME });
+      if (S.fileHandle) {
+        try {
+          if ((await S.fileHandle.requestPermission({ mode: 'readwrite' })) === 'granted') {
+            const w = await S.fileHandle.createWritable(); await w.write(blob); await w.close();
+            return saved('Direkt in ' + name + ' gespeichert.');
+          }
+        } catch (e) { /* weiter mit Teilen/Download */ }
+      }
+      const file = new File([blob], name, { type: XLSX_MIME });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: name }); return saved('Übergeben. Im Teilen-Menü OneDrive wählen und die alte Datei ersetzen.'); }
+        catch (e) { if (e && e.name === 'AbortError') { toast('Speichern abgebrochen – Änderungen bleiben erhalten.'); return; } }
+      }
+      saveLocal(name, blob, XLSX_MIME);
+      saved('Heruntergeladen. Bitte die Datei in den OneDrive-Ordner verschieben und die alte ersetzen.');
+    } catch (e) { toast('Speichern fehlgeschlagen: ' + (e.message || e)); }
+  }
+  function saved(msg) { S.dirty = false; persist(); updateFileUI(); $('save-msg').textContent = msg + ' (' + hhmm() + ')'; toast(msg); }
+  $('btn-save').addEventListener('click', saveExcel);
+  $('btn-save2').addEventListener('click', saveExcel);
+  function startApp() {
+    let restored = null;
+    try { restored = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (e) { restored = null; }
+    if (restored && restored.data && Array.isArray(restored.data.artikel) && restored.data.artikel.length) {
+      S.fileName = restored.fileName || ''; S.dirty = !!restored.dirty;
+      applyData(restored.data);
+      if (S.dirty) banner('Arbeitskopie von „' + (S.fileName || 'Excel') + '“ wiederhergestellt. Sie enthält Änderungen, die noch nicht in der Excel gespeichert sind. Tippe auf „Speichern“.');
+      else banner('Zuletzt bearbeitet: „' + (S.fileName || 'Excel') + '“. Wurde die Excel inzwischen woanders geändert, öffne sie neu.');
+    } else { S.loaded = true; updateFileUI(); }
+    route();
   }
 
   // ======================= Datenlogik =======================
@@ -507,8 +463,8 @@ const CONFIG = {
     const dates = allDates();
     const lowItems = S.items.filter((i) => status(i).cls === 'bad');
     $('bestand-kpis').innerHTML = kpi(S.items.length, 'Artikel') + kpi(lowItems.length, 'unter Mindestbestand', lowItems.length > 0) + kpi(dates.length ? dDE(dates[dates.length - 1]) : '–', 'letzte Zählung') + kpi(dates.length, 'Zähltermine gesamt');
-    if (!S.loaded) { $('bestand-body').innerHTML = '<div class="panel empty"><h3>Bestand wird geladen …</h3>Die Daten kommen aus deinem OneDrive.</div>'; return; }
-    if (!S.items.length) { $('bestand-body').innerHTML = '<div class="panel empty"><h3>Noch keine Artikel</h3>Importiere deine Excel unter <a href="#daten">Import / Druck</a> oder lege Artikel unter <a href="#artikel">Artikel</a> an.</div>'; return; }
+    if (!S.loaded) { $('bestand-body').innerHTML = '<div class="panel empty"><h3>Bestand wird geladen …</h3>Einen Moment.</div>'; return; }
+    if (!S.items.length) { $('bestand-body').innerHTML = '<div class="panel empty"><h3>Keine Excel geöffnet</h3>Tippe oben auf <b>„Excel öffnen“</b> und wähle deine Lager-Excel aus OneDrive.</div>'; return; }
     let html = '';
     for (const c of cats()) {
       if (cf && c !== cf) continue;
@@ -579,12 +535,12 @@ const CONFIG = {
   $('z-save').addEventListener('click', async () => {
     const date = $('z-date').value; if (!date) { toast('Bitte ein Datum wählen.'); return; }
     const entries = [...$('z-body').querySelectorAll('.crow[data-id]')].map((row) => Object.assign({ id: row.dataset.id }, rowVals(row)));
-    $('z-save').disabled = true; $('z-summary').textContent = 'Speichere in OneDrive …';
+    $('z-save').disabled = true; $('z-summary').textContent = 'Übernehme …';
     try {
       await commit((data) => {
         for (const e of entries) {
           const it = data.artikel.find((a) => a.id === e.id); if (!it) continue;
-          it.verlauf = (it.verlauf || []).filter((x) => x.d !== date); it.verlauf.push({ d: date, f: e.f, k: e.k });
+          it.verlauf = (it.verlauf || []).filter((x) => x.d !== date); it.verlauf.push({ d: date, f: e.f, k: e.k, von: who() });
           it.verlauf.sort((a, b) => a.d < b.d ? -1 : 1);
         }
       });
@@ -631,7 +587,7 @@ const CONFIG = {
       const x = all[i], p = all[i - 1];
       let d = '–'; if (p) { const diff = total(it, p) - total(it, x); d = diff > 0 ? '<span class="cons">Verbrauch ' + fmt(diff) + '</span>' : diff < 0 ? '<span class="inflow">Zugang ' + fmt(-diff) + '</span>' : '0'; }
       const conf = S.delConfirm === it.id + '|' + x.d;
-      html += '<tr><td>' + dDE(x.d) + '</td><td class="n">' + fmt(num(x.k)) + '</td><td class="n">' + fmt(num(x.f)) + '</td><td class="n"><b>' + fmt(total(it, x)) + '</b></td><td class="n">' + d + '</td><td class="n"><button class="' + (conf ? 'danger' : 'ghost') + '" data-del-entry="' + esc(x.d) + '">' + (conf ? 'Wirklich löschen?' : 'Löschen') + '</button></td></tr>';
+      html += '<tr><td>' + dDE(x.d) + (x.von ? ' <span class="muted small">· ' + esc(x.von) + '</span>' : '') + '</td><td class="n">' + fmt(num(x.k)) + '</td><td class="n">' + fmt(num(x.f)) + '</td><td class="n"><b>' + fmt(total(it, x)) + '</b></td><td class="n">' + d + '</td><td class="n"><button class="' + (conf ? 'danger' : 'ghost') + '" data-del-entry="' + esc(x.d) + '">' + (conf ? 'Wirklich löschen?' : 'Löschen') + '</button></td></tr>';
     }
     $('vb-table').innerHTML = all.length ? html + '</tbody></table>' : '<div class="empty">Für diesen Artikel gibt es noch keine Zählung.</div>';
   }
@@ -689,6 +645,7 @@ const CONFIG = {
       '<label class="f">Mindestbestand (Kästen)<input id="af-min" inputmode="decimal" value="' + esc(fmt(num(it.minKaesten) || 0)) + '"></label>' +
       '<label class="f">MHD<input id="af-mhd" value="' + esc(it.mhd || '') + '" placeholder="z. B. 05/26"></label>' +
       '<label class="f">Notiz<input id="af-notiz" value="' + esc(it.notiz || '') + '"></label>' +
+      (id ? '' : '<label class="row small" id="af-oben-wrap" style="grid-column:1/-1;gap:8px"><input type="checkbox" id="af-oben"> Zusätzlich in <b>„Lager Oben“</b> eintragen (eigener Bestand mit Kästen, Flaschen und MHD)</label>') +
       '</div><div class="row"><button class="primary" type="submit">Speichern</button><button type="button" id="af-cancel">Abbrechen</button>' + (id ? '<button type="button" class="danger" id="af-del" style="margin-left:auto">Artikel löschen</button>' : '') + '</div></form>';
     $('af-name').focus();
     $('af-cancel').onclick = () => { f.hidden = true; };
@@ -700,12 +657,19 @@ const CONFIG = {
       ev.preventDefault();
       const fields = { name: $('af-name').value.trim(), kategorie: $('af-cat').value.trim() || 'Ohne Kategorie', faktor: num($('af-faktor').value) > 0 ? num($('af-faktor').value) : 1, minKaesten: num($('af-min').value) || 0, mhd: $('af-mhd').value.trim(), notiz: $('af-notiz').value.trim() };
       if (!fields.name) return;
+      const oben = !id && $('af-oben') && $('af-oben').checked && fields.kategorie !== 'Lager Oben';
+      let obenAdded = false;
       try {
         await commit((data) => {
-          if (id) { const a = data.artikel.find((x) => x.id === id); if (a) Object.assign(a, fields); }
-          else data.artikel.push(Object.assign({ id: newId(), sort: Math.max(0, ...data.artikel.map((i) => num(i.sort) || 0)) + 1, verlauf: [] }, fields));
+          if (id) { const a = data.artikel.find((x) => x.id === id); if (a) Object.assign(a, fields); return; }
+          const maxSort = Math.max(0, ...data.artikel.map((i) => num(i.sort) || 0));
+          data.artikel.push(Object.assign({ id: newId(), sort: maxSort + 1, verlauf: [] }, fields));
+          if (oben && !data.artikel.some((a) => a.kategorie === 'Lager Oben' && normName(a.name) === normName(fields.name))) {
+            data.artikel.push({ id: newId(), sort: maxSort + 2, verlauf: [], name: fields.name, kategorie: 'Lager Oben', faktor: fields.faktor, minKaesten: 0, mhd: fields.mhd, notiz: '' });
+            obenAdded = true;
+          }
         });
-        f.hidden = true; toast('„' + fields.name + '“ gespeichert.'); renderAll();
+        f.hidden = true; toast('„' + fields.name + '“ gespeichert' + (obenAdded ? ' – auch in „Lager Oben“ eingetragen.' : (oben ? ' – in „Lager Oben“ gab es ihn schon.' : '.'))); renderAll();
       } catch (e) { failed(e); }
     };
   }
@@ -747,7 +711,10 @@ const CONFIG = {
             if (!isNum(f) && !isNum(k)) continue;
             ver.push({ d, f: isNum(f) ? num(f) : 0, k: isNum(k) ? num(k) : 0 });
           }
-          out.push({ name: String(nm).trim(), kategorie: cat, faktor: fak, minKaesten: min, verlauf: ver });
+          const rNotiz = rowOf((l) => l === 'notiz'), rMhd = rowOf((l) => l === 'mhd');
+          const notiz = rNotiz >= 0 && cellVal(ws, rNotiz, 3) != null ? String(cellVal(ws, rNotiz, 3)).trim() : '';
+          const mhd = rMhd >= 0 && cellVal(ws, rMhd, 3) != null ? String(cellVal(ws, rMhd, 3)).trim() : '';
+          out.push({ name: String(nm).trim(), kategorie: cat, faktor: fak, minKaesten: min, notiz, mhd, verlauf: ver });
         });
         continue;
       }
@@ -757,7 +724,8 @@ const CONFIG = {
           const nm = cellVal(ws, r, 0); if (nm == null || String(nm).trim() === '') continue;
           const k = cellVal(ws, r, 1), f = cellVal(ws, r, 2), m = cellVal(ws, r, 3);
           let mhd = ''; if (m != null && String(m).trim() !== '') mhd = typeof m === 'number' ? dDE(toISO(m)) : String(m).trim();
-          out.push({ name: String(nm).trim(), kategorie: cat, faktor: null, minKaesten: null, mhd, verlauf: (isNum(k) || isNum(f)) ? [{ d: obenDate, f: isNum(f) ? num(f) : 0, k: isNum(k) ? num(k) : 0 }] : [] });
+          const dE = toISO(cellVal(ws, r, 4)), fakF = cellVal(ws, r, 5), notG = cellVal(ws, r, 6);
+          out.push({ name: String(nm).trim(), kategorie: cat, faktor: isNum(fakF) ? num(fakF) : null, minKaesten: null, mhd, notiz: notG != null ? String(notG).trim() : '', verlauf: (isNum(k) || isNum(f)) ? [{ d: dE || obenDate, f: isNum(f) ? num(f) : 0, k: isNum(k) ? num(k) : 0 }] : [] });
         }
       }
     }
@@ -816,7 +784,7 @@ const CONFIG = {
       if (!nothing) {
         $('imp-cancel').onclick = () => { resetImport(); $('imp-status').textContent = ''; };
         $('imp-apply').onclick = async () => {
-          $('imp-apply').disabled = true; $('imp-status').textContent = 'Übernehme in OneDrive …';
+          $('imp-apply').disabled = true; $('imp-status').textContent = 'Übernehme …';
           try {
             let p2;
             await commit((data) => {
@@ -842,9 +810,9 @@ const CONFIG = {
     for (const c of cats()) {
       const items = byCat(c);
       if (c === 'Lager Oben') {
-        const aoa = [[], ['Aktueller Lagerbestand Oben'], [], [], ['', 'Kästen', 'Flaschen', 'MHD', 'Gezählt am']];
-        items.forEach((it) => { const e = lastEntry(it); aoa.push([it.name, e ? num(e.k) : 0, e ? num(e.f) : 0, it.mhd || '', e ? dDE(e.d) : '']); });
-        const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 24 }, { wch: 8 }, { wch: 9 }, { wch: 18 }, { wch: 12 }];
+        const aoa = [[], ['Aktueller Lagerbestand Oben'], [], [], ['', 'Kästen', 'Flaschen', 'MHD', 'Gezählt am', 'Fl./Kasten', 'Notiz']];
+        items.forEach((it) => { const e = lastEntry(it); aoa.push([it.name, e ? num(e.k) : 0, e ? num(e.f) : 0, it.mhd || '', e ? dDE(e.d) : '', faktor(it), it.notiz || '']); });
+        const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 24 }, { wch: 8 }, { wch: 9 }, { wch: 18 }, { wch: 12 }, { wch: 10 }, { wch: 24 }];
         XLSX.utils.book_append_sheet(wb, ws, sheetName(c)); continue;
       }
       const dates = [...new Set(items.flatMap((i) => (i.verlauf || []).map((e) => e.d)))].sort();
@@ -858,6 +826,8 @@ const CONFIG = {
         ws[A({ r: s + 5, c: 3 })] = { t: 'n', v: num(it.minKaesten) || 0 };
         ws[A({ r: s + 6, c: 3 })] = { t: 'n', v: (num(it.minKaesten) || 0) * fk, f: A({ r: s + 5, c: 3 }) + '*' + A({ r: s + 7, c: 3 }) };
         ws[A({ r: s + 7, c: 3 })] = { t: 'n', v: fk };
+        if (it.notiz) { ws[A({ r: s + 8, c: 2 })] = { t: 's', v: 'Notiz' }; ws[A({ r: s + 8, c: 3 })] = { t: 's', v: String(it.notiz) }; }
+        if (it.mhd) { ws[A({ r: s + 9, c: 2 })] = { t: 's', v: 'MHD' }; ws[A({ r: s + 9, c: 3 })] = { t: 's', v: String(it.mhd) }; }
         dates.forEach((d, j) => {
           const c2 = 3 + j, e = byD[d];
           ws[A({ r: s, c: c2 })] = { t: 'n', v: serial(d), z: 'dd.mm.yyyy' };
@@ -946,7 +916,7 @@ const CONFIG = {
   $('imp-oben-date').value = today();
   window.addEventListener('beforeunload', (e) => { if (S.busy || Object.keys(S.draft).length) { e.preventDefault(); e.returnValue = ''; } });
 
-  initAuth();
+  startApp();
 })();
 </script>
 </body>
